@@ -1,0 +1,3094 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#087b5a">
+  <title>Sistem Informasi RT 01 RW 04 Dusun II - Desa Pegandekan</title>
+  <!-- Tailwind CSS, Font Awesome 6 Terbaru & Google Fonts Inter -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eaf8f2',
+              100: '#d0f0e3',
+              500: '#0d9b70',
+              600: '#087b5a',
+              800: '#064e3b',
+              900: '#063c31',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+      70% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+    }
+    .sos-pulse { animation: pulseRing 2s infinite; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-brand-600 selection:text-white">
+
+  <div id="root" class="min-h-screen flex flex-col"></div>
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 max-w-sm"></div>
+  <div id="modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"></div>
+
+  <script>
+    const APP_CONFIG = {
+      // Tempelkan URL Web App (/exec) dari Google Apps Script di sini saat upload ke GitHub / Cloudflare Pages:
+      APP_SCRIPT_URL: '',
+      LOGO_DRIVE_ID: '1oL-IGjrcykR1hSppDwYAxVLANPsXzR54',
+      BACKGROUND_DRIVE_ID: '1ot-sGhbWr9TnjSTed5F0ooE2D6NjNdSh'
+    };
+
+    const driveImg = (id, size = 'w1000') => id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=${size}` : '';
+    const logoUrl = driveImg(APP_CONFIG.LOGO_DRIVE_ID, 'w200');
+    const bgUrl = driveImg(APP_CONFIG.BACKGROUND_DRIVE_ID, 'w1600');
+
+    // =========================================================================
+    // HELPER KOMPRESI OTOMATIS KE WEBP & OPTIMASI URL CLOUDINARY / GOOGLE DRIVE
+    // =========================================================================
+    function compressImageToWebP(file, maxWidth = 1280, quality = 0.8) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) return resolve(file);
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob((blob) => {
+              if (!blob) return reject(new Error('Gagal kompresi WebP'));
+              const webpName = file.name.replace(/\.[^/.]+$/, '') + '.webp';
+              const webpFile = new File([blob], webpName, { type: 'image/webp' });
+              const dataUrl = canvas.toDataURL('image/webp', quality);
+              resolve({ file: webpFile, dataUrl, sizeKB: Math.round(blob.size / 1024) });
+            }, 'image/webp', quality);
+          };
+          img.onerror = () => reject(new Error('Gagal membaca gambar'));
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function optimizeMediaUrl(url, mediaType = 'image') {
+      if (!url) return '';
+      // Otomatis ubah link share Google Drive menjadi direct thumbnail/stream ringan
+      const gdriveMatch = url.match(/(?:drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?id=)|id=)([a-zA-Z0-9_-]{20,})/);
+      if (gdriveMatch) {
+        return mediaType === 'video'
+          ? `https://drive.google.com/file/d/${gdriveMatch[1]}/preview`
+          : `https://drive.google.com/thumbnail?id=${gdriveMatch[1]}&sz=w1000`;
+      }
+      // Otomatis tambahkan parameter f_auto,q_auto (WebP/AVIF & kompresi pintar) untuk URL Cloudinary
+      if (url.includes('res.cloudinary.com') && url.includes('/upload/') && !url.includes('f_auto')) {
+        return url.replace('/upload/', '/upload/f_auto,q_auto,w_1200,c_limit/');
+      }
+      return url;
+    }
+
+    async function uploadToCloudinary(fileOrBlob, resourceType = 'auto') {
+      const dbSettings = (state.dash && state.dash.settings) || (state.publicData && state.publicData.settings) || {};
+      const cloudName = dbSettings.cloudinaryCloudName || '';
+      const uploadPreset = dbSettings.cloudinaryUploadPreset || '';
+      if (!cloudName || !uploadPreset) {
+        throw new Error('Konfigurasi Cloudinary (Cloud Name & Upload Preset) belum diisi di menu Pengaturan Wilayah.');
+      }
+      const fd = new FormData();
+      fd.append('file', fileOrBlob);
+      fd.append('upload_preset', uploadPreset);
+      fd.append('folder', 'portal_rt01_pegandekan');
+
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/upload`, {
+        method: 'POST',
+        body: fd
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || 'Upload Cloudinary gagal.');
+      // Paksa format delivery ke WebP/auto untuk gambar agar ultra-ringan
+      let finalUrl = json.secure_url;
+      if (json.resource_type === 'image') {
+        finalUrl = finalUrl.replace('/upload/', '/upload/f_webp,q_auto:good,w_1280,c_limit/');
+      } else if (json.resource_type === 'video') {
+        finalUrl = finalUrl.replace('/upload/', '/upload/q_auto,w_1080,c_limit/');
+      }
+      return { url: finalUrl, resourceType: json.resource_type };
+    }
+
+    const state = {
+      token: localStorage.getItem('rt_token') || '',
+      user: JSON.parse(localStorage.getItem('rt_user') || 'null'),
+      publicData: null,
+      dash: null,
+      page: 'dashboard',
+      isStandalone: !(window.google && google.script && google.script.run)
+    };
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const fmtMoney = n => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n) || 0);
+    const fmtDate = d => {
+      if (!d) return '-';
+      const x = new Date(d);
+      return isNaN(x) ? esc(d) : x.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    };
+
+    function toast(msg, isError = false) {
+      const t = $('toast');
+      t.innerHTML = `
+        <div class="flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border ${isError ? 'bg-red-600 border-red-700 text-white' : 'bg-brand-900 border-brand-800 text-white'} text-sm font-medium">
+          <i class="fa-solid ${isError ? 'fa-triangle-exclamation' : 'fa-circle-check'} text-base"></i>
+          <span>${esc(msg)}</span>
+        </div>`;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 3600);
+    }
+
+    function openModal(title, bodyHtml, maxWidth = 'max-w-xl') {
+      const m = $('modal');
+      m.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 w-full ${maxWidth} overflow-hidden my-auto">
+          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">
+            <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">${title}</h3>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          <div class="p-6 max-h-[82vh] overflow-y-auto">${bodyHtml}</div>
+        </div>`;
+      m.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      const m = $('modal');
+      m.classList.add('hidden');
+      m.innerHTML = '';
+    }
+
+    function badge(s) {
+      const x = String(s || '').toUpperCase();
+      let cls = 'bg-slate-100 text-slate-700';
+      if (['APPROVED', 'ACTIVE', 'PAID', 'PUBLISHED', 'HANDLED', 'ANSWERED', 'SELESAI', 'INCOME', 'ADMIN'].includes(x)) cls = 'bg-emerald-100 text-emerald-800';
+      else if (['PENDING', 'OPEN', 'PLANNED', 'UNPAID', 'DIPROSES', 'PENGURUS'].includes(x)) cls = 'bg-amber-100 text-amber-800';
+      else if (['REJECTED', 'REJECT', 'CANCELLED', 'SUSPENDED', 'EXPENSE'].includes(x)) cls = 'bg-rose-100 text-rose-800';
+      else if (['INFO', 'BULANAN', 'TAHUNAN', 'WARGA'].includes(x)) cls = 'bg-blue-100 text-blue-800';
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wide ${cls}">${esc(s || '-')}</span>`;
+    }
+
+    function emptyState(text = 'Belum ada data tersedia.') {
+      return `<div class="py-10 px-4 text-center text-slate-400 bg-slate-50/60 rounded-xl border border-dashed border-slate-200 text-sm">
+        <i class="fa-regular fa-folder-open text-2xl mb-2 block text-slate-300"></i>
+        ${esc(text)}
+      </div>`;
+    }
+
+    function saveSession(x) {
+      state.token = x.token;
+      state.user = x.user;
+      localStorage.setItem('rt_token', x.token);
+      localStorage.setItem('rt_user', JSON.stringify(x.user));
+    }
+
+    function clearSession() {
+      state.token = '';
+      state.user = null;
+      localStorage.removeItem('rt_token');
+      localStorage.removeItem('rt_user');
+    }
+
+    const isAdmin = () => state.user && ['ADMIN', 'PENGURUS'].includes(state.user.role);
+    const isOwner = () => state.user?.role === 'ADMIN';
+
+    // =========================================================================
+    // STANDALONE DATABASE (WILAYAH RT 01 RW 04 DUSUN II DESA PEGANDEKAN)
+    // =========================================================================
+    const MockDB = {
+      key: 'PORTAL_RT01_RW04_PEGANDEKAN_V3',
+      init() {
+        if (localStorage.getItem(this.key)) return JSON.parse(localStorage.getItem(this.key));
+        const today = new Date().toISOString().slice(0, 10);
+        const seed = {
+          settings: {
+            appName: 'PORTAL RT 01 RW 04',
+            rt: 'RT 01 / RW 04 Dusun II',
+            rw: 'RW 04',
+            dusun: 'Dusun II',
+            village: 'Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga',
+            postalCode: '53381',
+            chairmanName: 'Bpk Imam Abdillah',
+            chairmanPhone: '081327456890',
+            secretaryName: 'Mutirah',
+            treasurerName: 'Ibu Narsiti',
+            rwHeadName: 'Bpk. Tohirin',
+            kadusName: 'Bpk. Sigit Prosetyo',
+            bpdName: 'Suwandi',
+            perangkatName: 'Hadimin',
+            poktanName: 'Imam Suhudi & Rohman',
+            securityHead: 'Bapak Supriyanto',
+            cloudinaryCloudName: '',
+            cloudinaryUploadPreset: '',
+            emergencyMessage: 'Harap tetap tenang. Ketua RT 01 (Bpk Imam Abdillah) & tim keamanan Dusun II Desa Pegandekan segera menuju lokasi.'
+          },
+          users: [
+            { id: 'u1', nik: 'admin', password: '123', name: 'Bpk Imam Abdillah (Ketua RT 01)', phone: '081327456890', email: 'ketuart01@pegandekan.desa.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan', kkNumber: '3303010101800001', houseBlock: 'Blok A No. 01', role: 'ADMIN', status: 'APPROVED', createdAt: '2026-01-01' },
+            { id: 'u2', nik: '3303010101850001', password: '123', name: 'Budi Santoso', phone: '085611112222', email: 'budi@warga.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan', kkNumber: '3303010101850001', houseBlock: 'Blok A No. 12', role: 'WARGA', status: 'APPROVED', createdAt: '2026-01-10' },
+            { id: 'u3', nik: '3303010505900002', password: '123', name: 'Siti Aminah', phone: '085733334444', email: 'siti@warga.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan', kkNumber: '3303010505900002', houseBlock: 'Blok B No. 04', role: 'WARGA', status: 'PENDING', createdAt: today },
+            { id: 'u4', nik: '3303011208780003', password: '123', name: 'Mutirah (Sekretaris)', phone: '081229988776', email: 'sekretaris@pegandekan.desa.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan', kkNumber: '3303011208780003', houseBlock: 'Blok A No. 05', role: 'PENGURUS', status: 'APPROVED', createdAt: '2026-01-05' },
+            { id: 'u5', nik: '3303011509820004', password: '123', name: 'Ibu Narsiti (Bendahara)', phone: '081228877665', email: 'bendahara@pegandekan.desa.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan', kkNumber: '3303011509820004', houseBlock: 'Blok A No. 07', role: 'PENGURUS', status: 'APPROVED', createdAt: '2026-01-05' }
+          ],
+          announcements: [
+            { id: 'an1', title: 'Kerja Bakti Pembersihan Saluran Irigasi & Jalan Dusun II', category: 'Kebersihan', content: 'Diberitahukan kepada seluruh warga RT 01 RW 04 Dusun II Desa Pegandekan agar hadir pada hari Minggu pukul 07.00 WIB untuk kegiatan bersih lingkungan dan pemangkasan ranting pohon di tepi jalan desa.', status: 'PUBLISHED', publishAt: today },
+            { id: 'an2', title: 'Jadwal Pelayanan Administrasi & Cap Surat Pengantar RT', category: 'Pelayanan', content: 'Pelayanan tanda tangan dan stempel surat pengantar RT 01 dilayani setiap hari pukul 16.00 – 20.30 WIB di kediaman Ketua RT (Bpk Imam Abdillah) atau diajukan secara online melalui portal ini.', status: 'PUBLISHED', publishAt: '2026-12-08' },
+            { id: 'an3', title: 'Penyaluran Bantuan & Pendataan Ulang Data Kependudukan', category: 'Umum', content: 'Warga yang mengalami perubahan anggota keluarga (kelahiran, pindah masuk/keluar) dimohon segera mengunggah foto KK terbaru di menu Dokumen Warga.', status: 'PUBLISHED', publishAt: '2026-12-02' }
+          ],
+          activities: [
+            { id: 'ac1', title: 'Selapanan & Rapat Rutin Warga RT 01 RW 04', date: '2026-12-20', time: '19.30 WIB', location: 'Rumah Bpk Imam Abdillah (Ketua RT 01)', category: 'Sosial', description: 'Pertemuan rutin bulanan, arisan RT, dan laporan keuangan kas RT.', status: 'PLANNED' },
+            { id: 'ac2', title: 'Posyandu Balita & Lansia Dusun II', date: '2026-12-18', time: '08.30 WIB', location: 'Balai Dusun II Desa Pegandekan', category: 'Kesehatan', description: 'Penimbangan balita, cek tensi lansia, dan pemberian makanan tambahan (PMT).', status: 'PLANNED' },
+            { id: 'ac3', title: 'Kerja Bakti Minggu Bersih Lingkungan', date: '2026-12-14', time: '07.00 WIB', location: 'Pertigaan Pos Ronda RT 01', category: 'Kebersihan', description: 'Membersihkan selokan dan area sekitar jalan poros Dusun II.', status: 'PLANNED' }
+          ],
+          gallery: [
+            { id: 'gal1', title: 'Kerja Bakti Normalisasi Saluran Air Dusun II', category: 'Kebersihan', mediaType: 'image', storage: 'WebP', date: '2026-11-24', imageUrl: 'https://placehold.co/800x520/087b5a/ffffff?text=Kerja+Bakti+RT+01+Pegandekan', description: 'Warga RT 01 RW 04 Dusun II bergotong royong membersihkan saluran irigasi pertanian dan tepi jalan desa.' },
+            { id: 'gal2', title: 'Musyawarah & Selapanan Rutin Warga RT 01', category: 'Sosial', mediaType: 'image', storage: 'WebP', date: '2026-11-15', imageUrl: 'https://placehold.co/800x520/064e3b/ffffff?text=Rapat+Selapanan+Warga+RT+01', description: 'Pertemuan rutin warga bersama Bpk Imam Abdillah, Kepala Dusun II Bpk. Sigit Prosetyo, dan Ketua RW 04 Bpk. Tohirin.' },
+            { id: 'gal3', title: 'Koordinasi Kelompok Tani Dusun II Pegandekan', category: 'Pertanian', mediaType: 'image', storage: 'WebP', date: '2026-11-08', imageUrl: 'https://placehold.co/800x520/0d9b70/ffffff?text=Kelompok+Tani+Dusun+II', description: 'Pendampingan distribusi pupuk dan jadwal tanam bersama pengurus Kelompok Tani Bpk. Imam Suhudi dan Bpk. Rohman.' },
+            { id: 'gal4', title: 'Pelayanan Posyandu Balita & Lansia Dusun II', category: 'Kesehatan', mediaType: 'image', storage: 'WebP', date: '2026-10-20', imageUrl: 'https://placehold.co/800x520/1e40af/ffffff?text=Posyandu+Dusun+II+Pegandekan', description: 'Pemeriksaan kesehatan rutin balita dan lansia oleh kader Posyandu Dusun II Desa Pegandekan.' }
+          ],
+          ronda: [
+            { id: 'r1', date: today, shift: '22.00 – 02.00 WIB', groupName: 'Regu Malam Minggu (Kelompok 1)', members: 'Budi Santoso, Ahmad Fauzi, Dedi Kurniawan, Eko Prasetyo', location: 'Pos Kamling RT 01 Dusun II', status: 'ACTIVE' },
+            { id: 'r2', date: '2026-12-13', shift: '22.00 – 02.00 WIB', groupName: 'Regu Malam Senin (Kelompok 2)', members: 'Supriyanto, Hendra Wijaya, Tarsono, Wahyudi', location: 'Pos Kamling RT 01 Dusun II', status: 'PLANNED' }
+          ],
+          assets: [
+            { id: 'as1', name: 'Tenda Terop Hajatan (Ukuran 4x6m)', category: 'Perlengkapan Acara', quantity: 2, available: 2, condition: 'Baik', location: 'Gudang Inventaris RT 01', description: 'Tenda rangka besi galvanis lengkap dengan terpal biru.', rules: 'Gratis untuk warga RT 01 RW 04, maksimal 3 hari pemakaian.', status: 'ACTIVE' },
+            { id: 'as2', name: 'Kursi Plastik Napolly', category: 'Furniture', quantity: 80, available: 80, condition: 'Baik', location: 'Gudang Inventaris RT 01', description: 'Kursi plastik hajatan dan pertemuan warga.', rules: 'Wajib dikembalikan dalam keadaan bersih dan jumlah utuh.', status: 'ACTIVE' },
+            { id: 'as3', name: 'Sound System Wireless & 2 Mic', category: 'Elektronik', quantity: 1, available: 1, condition: 'Baik', location: 'Rumah Ketua RT 01', description: 'Speaker aktif 15 inch lengkap dengan mikrofon nirkabel.', rules: 'Penggunaan maksimal hingga pukul 22.00 WIB.', status: 'ACTIVE' },
+            { id: 'as4', name: 'Gerobak Sorong & Peralatan Kerja Bakti', category: 'Peralatan', quantity: 3, available: 3, condition: 'Baik', location: 'Pos Kamling RT 01', description: 'Gerobak dorong, cangkul, dan sabit inventaris RT.', rules: 'Dibersihkan setelah dipakai.', status: 'ACTIVE' }
+          ],
+          borrowings: [
+            { id: 'b1', userId: 'u2', userName: 'Budi Santoso', assetId: 'as1', assetName: 'Tenda Terop Hajatan (Ukuran 4x6m)', startDate: '2026-12-15', endDate: '2026-12-16', quantity: 1, purpose: 'Acara syukuran keluarga di rumah', status: 'PENDING', reviewNote: '' }
+          ],
+          letters: [
+            { id: 'l1', userId: 'u2', userName: 'Budi Santoso', nik: '3303010101850001', type: 'Surat Pengantar Pembuatan SKCK', purpose: 'Persyaratan melamar pekerjaan', status: 'APPROVED', letterNumber: '018/RT01-RW04/PGD/XII/2026', note: 'Silakan ambil surat berstempel di rumah Ketua RT', createdAt: '2026-12-10' }
+          ],
+          feedback: [
+            { id: 'fb1', userId: 'u2', userName: 'Budi Santoso', category: 'Infrastruktur & PJU', title: 'Lampu Penerangan Jalan Gang Selatan Mati', message: 'Mohon perbaikan lampu jalan di ujung selatan RT 01 dekat jembatan kecil karena mati total.', status: 'ANSWERED', reply: 'Terima kasih laporannya Mas Budi, sudah kami belikan bohlam LED baru dan akan dipasang sore ini.', createdAt: '2026-12-09' }
+          ],
+          sos: [],
+          documents: [
+            { id: 'doc1', userId: 'u2', userName: 'Budi Santoso', name: 'KK_Budi_Santoso_Pegandekan.pdf', type: 'Kartu Keluarga (KK)', note: 'Arsip KK terbaru 2026', status: 'APPROVED', url: '#', createdAt: '2026-11-22' }
+          ],
+          dues: [
+            { id: 'du1', userId: 'u2', name: 'Budi Santoso', month: 'Desember', year: 2026, amount: 30000, status: 'PAID', paidAt: '2026-12-05', method: 'Tunai Bendahara (Ibu Narsiti)' },
+            { id: 'du2', userId: 'u4', name: 'Mutirah', month: 'Desember', year: 2026, amount: 30000, status: 'PAID', paidAt: '2026-12-06', method: 'Transfer' },
+            { id: 'du3', userId: 'u3', name: 'Siti Aminah', month: 'Desember', year: 2026, amount: 30000, status: 'UNPAID', paidAt: '', method: '-' }
+          ],
+          finance: [
+            { id: 'fi1', type: 'INCOME', category: 'Iuran Kas RT', description: 'Saldo Kas Awal & Iuran Warga Bulan November 2026', amount: 3250000, date: '2026-11-30', method: 'Kas Tunai', reference: 'KAS-XI-26' },
+            { id: 'fi2', type: 'EXPENSE', category: 'Infrastruktur', description: 'Pembelian 2 Lampu PJU LED 40W & Kabel', amount: 280000, date: '2026-12-04', method: 'Tunai', reference: 'NOTA-04' },
+            { id: 'fi3', type: 'EXPENSE', category: 'Sosial & Kematian', description: 'Santunan Jenguk Warga Sakit RT 01', amount: 200000, date: '2026-12-07', method: 'Tunai', reference: 'SOS-02' }
+          ],
+          plans: [
+            { id: 'pl1', type: 'Bulanan', title: 'Kerja Bakti Normalisasi Selokan Dusun II', date: '2026-12-28', time: '07.00 WIB', location: 'Sepanjang Jalan RT 01 RW 04', budget: 150000, description: 'Konsumsi kerja bakti warga', status: 'PLANNED' },
+            { id: 'pl2', type: 'Tahunan', title: 'Pengecatan Gapura Batas RT 01 & Perbaikan Pos Kamling', date: '2027-02-10', time: '08.00 WIB', location: 'Pos Kamling RT 01 Pegandekan', budget: 1850000, description: 'Cat tembok, perbaikan atap pos, dan papan jadwal ronda', status: 'PLANNED' }
+          ],
+          notifications: [
+            { id: 'n1', userId: 'ALL', title: 'Selamat Datang di Portal RT 01 RW 04 Dusun II Pegandekan', message: 'Gunakan portal ini untuk pengajuan surat pengantar desa, peminjaman inventaris RT, dan cek laporan kas.', read: 'FALSE', createdAt: today }
+          ]
+        };
+        this.save(seed);
+        return seed;
+      },
+      save(data) {
+        localStorage.setItem(this.key, JSON.stringify(data));
+      },
+      async execute(fn, args) {
+        const db = this.init();
+        const getUserByToken = (tok) => db.users.find(u => u.id === tok);
+        const now = new Date().toISOString();
+
+        switch (fn) {
+          case 'getPublicData': {
+            const income = db.finance.filter(r => r.type === 'INCOME').reduce((a, b) => a + Number(b.amount || 0), 0);
+            const expense = db.finance.filter(r => r.type === 'EXPENSE').reduce((a, b) => a + Number(b.amount || 0), 0);
+            return {
+              settings: db.settings,
+              announcements: db.announcements,
+              activities: db.activities,
+              gallery: db.gallery || [],
+              ronda: db.ronda,
+              assets: db.assets,
+              plans: db.plans,
+              stats: {
+                residents: db.users.filter(u => u.status === 'APPROVED').length,
+                activities: db.activities.length,
+                assets: db.assets.reduce((a, b) => a + Number(b.available || 0), 0),
+                kasBalance: income - expense
+              }
+            };
+          }
+          case 'login': {
+            const { nik, password } = args[0];
+            const u = db.users.find(x => (x.nik === nik || x.email === nik) && x.password === password);
+            if (!u) throw new Error('NIK/Username atau Password salah.');
+            if (u.status === 'PENDING') throw new Error('Akun Anda masih menunggu persetujuan Ketua RT 01.');
+            if (u.status === 'SUSPENDED') throw new Error('Akun Anda dinonaktifkan. Hubungi pengurus RT 01.');
+            return { token: u.id, user: u };
+          }
+          case 'registerCitizen': {
+            const p = args[0];
+            if (db.users.some(u => u.nik === p.nik)) throw new Error('NIK sudah terdaftar di sistem.');
+            const nu = { id: 'u' + Date.now(), ...p, role: 'WARGA', status: 'PENDING', createdAt: now };
+            db.users.push(nu);
+            this.save(db);
+            return { message: 'Pendaftaran berhasil! Mohon tunggu persetujuan (ACC) dari Ketua RT 01.' };
+          }
+          case 'getSession': {
+            const u = getUserByToken(args[0]);
+            return u ? { ok: true, user: u } : { ok: false };
+          }
+          case 'getDashboard': {
+            const u = getUserByToken(args[0]);
+            if (!u) throw new Error('Sesi berakhir');
+            const admin = ['ADMIN', 'PENGURUS'].includes(u.role);
+            const income = db.finance.filter(r => r.type === 'INCOME').reduce((a, b) => a + Number(b.amount || 0), 0);
+            const expense = db.finance.filter(r => r.type === 'EXPENSE').reduce((a, b) => a + Number(b.amount || 0), 0);
+            return {
+              user: u,
+              settings: db.settings,
+              stats: {
+                residents: db.users.filter(x => x.status === 'APPROVED').length,
+                pendingUsers: db.users.filter(x => x.status === 'PENDING').length,
+                pendingBorrowings: db.borrowings.filter(x => x.status === 'PENDING').length,
+                pendingLetters: db.letters.filter(x => x.status === 'PENDING').length,
+                openFeedback: db.feedback.filter(x => x.status === 'OPEN').length,
+                duesPaid: db.dues.filter(x => x.status === 'PAID').reduce((a, b) => a + Number(b.amount), 0),
+                kasBalance: income - expense,
+                openSOS: db.sos.filter(x => x.status === 'OPEN').length
+              },
+              announcements: db.announcements,
+              activities: db.activities,
+              pendingUsers: db.users.filter(x => x.status === 'PENDING'),
+              pendingLetters: db.letters.filter(x => x.status === 'PENDING'),
+              pendingBorrowings: db.borrowings.filter(x => x.status === 'PENDING'),
+              sos: db.sos.filter(x => x.status === 'OPEN'),
+              notifications: db.notifications.filter(n => n.userId === 'ALL' || n.userId === u.id || admin)
+            };
+          }
+          case 'updateProfile': {
+            const u = getUserByToken(args[0]);
+            Object.assign(u, args[1]);
+            this.save(db);
+            return { user: u };
+          }
+          case 'changeOwnPassword': {
+            const u = getUserByToken(args[0]);
+            if (u.password !== args[1]) throw new Error('Password lama tidak sesuai.');
+            u.password = args[2];
+            this.save(db);
+            return true;
+          }
+          case 'listAssets': return db.assets;
+          case 'saveAsset': {
+            db.assets.unshift({ id: 'as' + Date.now(), ...args[1], available: args[1].quantity, status: 'ACTIVE' });
+            this.save(db);
+            return true;
+          }
+          case 'deleteAsset': {
+            db.assets = db.assets.filter(a => a.id !== args[1]);
+            this.save(db);
+            return true;
+          }
+          case 'listBorrowings': {
+            const u = getUserByToken(args[0]);
+            return ['ADMIN', 'PENGURUS'].includes(u.role) ? db.borrowings : db.borrowings.filter(b => b.userId === u.id);
+          }
+          case 'borrowAsset': {
+            const u = getUserByToken(args[0]);
+            const p = args[1];
+            const asset = db.assets.find(a => a.id === p.assetId);
+            if (!asset || Number(asset.available) < Number(p.quantity)) throw new Error('Stok aset tidak mencukupi.');
+            db.borrowings.unshift({
+              id: 'b' + Date.now(), userId: u.id, userName: u.name, assetId: asset.id, assetName: asset.name,
+              startDate: p.startDate, endDate: p.endDate, quantity: Number(p.quantity), purpose: p.purpose,
+              status: 'PENDING', reviewNote: ''
+            });
+            this.save(db);
+            return true;
+          }
+          case 'reviewBorrowing': {
+            const [, id, status, note] = args;
+            const b = db.borrowings.find(x => x.id === id);
+            if (b) {
+              b.status = status;
+              b.reviewNote = note;
+              if (status === 'APPROVED') {
+                const asset = db.assets.find(a => a.id === b.assetId);
+                if (asset) asset.available = Math.max(0, Number(asset.available) - Number(b.quantity));
+              }
+              this.save(db);
+            }
+            return true;
+          }
+          case 'returnBorrowing': {
+            const b = db.borrowings.find(x => x.id === args[1]);
+            if (b && b.status === 'APPROVED') {
+              b.status = 'RETURNED';
+              const asset = db.assets.find(a => a.id === b.assetId);
+              if (asset) asset.available = Math.min(Number(asset.quantity), Number(asset.available) + Number(b.quantity));
+              this.save(db);
+            }
+            return true;
+          }
+          case 'listLetters': {
+            const u = getUserByToken(args[0]);
+            return ['ADMIN', 'PENGURUS'].includes(u.role) ? db.letters : db.letters.filter(l => l.userId === u.id);
+          }
+          case 'submitLetter': {
+            const u = getUserByToken(args[0]);
+            const p = args[1];
+            db.letters.unshift({
+              id: 'l' + Date.now(), userId: u.id, userName: u.name, nik: u.nik,
+              type: p.type, purpose: p.purpose, status: 'PENDING', letterNumber: '-', note: '', createdAt: now
+            });
+            this.save(db);
+            return true;
+          }
+          case 'reviewLetter': {
+            const [, id, status, letterNumber, note] = args;
+            const l = db.letters.find(x => x.id === id);
+            if (l) { l.status = status; l.letterNumber = letterNumber || '-'; l.note = note; this.save(db); }
+            return true;
+          }
+          case 'listFeedback': {
+            const u = getUserByToken(args[0]);
+            return ['ADMIN', 'PENGURUS'].includes(u.role) ? db.feedback : db.feedback.filter(f => f.userId === u.id);
+          }
+          case 'submitFeedback': {
+            const u = getUserByToken(args[0]);
+            db.feedback.unshift({ id: 'fb' + Date.now(), userId: u.id, userName: u.name, ...args[1], status: 'OPEN', reply: '', createdAt: now });
+            this.save(db);
+            return true;
+          }
+          case 'replyFeedback': {
+            const [, id, reply] = args;
+            const f = db.feedback.find(x => x.id === id);
+            if (f) { f.reply = reply; f.status = 'ANSWERED'; this.save(db); }
+            return true;
+          }
+          case 'listSOS': return db.sos;
+          case 'sendSOS': {
+            const u = getUserByToken(args[0]);
+            db.sos.unshift({ id: 'sos' + Date.now(), userId: u.id, name: u.name, phone: u.phone, location: args[1].location, message: args[1].message, status: 'OPEN', createdAt: now });
+            this.save(db);
+            return true;
+          }
+          case 'handleSOS': {
+            const s = db.sos.find(x => x.id === args[1]);
+            if (s) { s.status = 'HANDLED'; s.note = args[3]; this.save(db); }
+            return true;
+          }
+          case 'listDocuments': {
+            const u = getUserByToken(args[0]);
+            return ['ADMIN', 'PENGURUS'].includes(u.role) ? db.documents : db.documents.filter(d => d.userId === u.id);
+          }
+          case 'uploadDocument': {
+            const u = getUserByToken(args[0]);
+            const p = args[1];
+            db.documents.unshift({ id: 'doc' + Date.now(), userId: u.id, userName: u.name, name: p.name, type: p.type, note: p.note, status: 'APPROVED', url: p.data || '#', createdAt: now });
+            this.save(db);
+            return true;
+          }
+          case 'listAnnouncements': return db.announcements;
+          case 'saveAnnouncement': {
+            db.announcements.unshift({ id: 'an' + Date.now(), ...args[1], publishAt: now });
+            this.save(db);
+            return true;
+          }
+          case 'deleteAnnouncement': {
+            db.announcements = db.announcements.filter(x => x.id !== args[1]);
+            this.save(db);
+            return true;
+          }
+          case 'listActivities': return db.activities;
+          case 'saveActivity': {
+            db.activities.unshift({ id: 'ac' + Date.now(), ...args[1], status: 'PLANNED' });
+            this.save(db);
+            return true;
+          }
+          case 'deleteActivity': {
+            db.activities = db.activities.filter(x => x.id !== args[1]);
+            this.save(db);
+            return true;
+          }
+          case 'listGallery': return db.gallery || [];
+          case 'saveGallery': {
+            db.gallery = db.gallery || [];
+            db.gallery.unshift({ id: 'gal' + Date.now(), ...args[1] });
+            this.save(db);
+            return true;
+          }
+          case 'deleteGallery': {
+            db.gallery = (db.gallery || []).filter(x => x.id !== args[1]);
+            this.save(db);
+            return true;
+          }
+          case 'listRonda': return db.ronda;
+          case 'saveRonda': {
+            db.ronda.unshift({ id: 'r' + Date.now(), ...args[1], status: 'PLANNED' });
+            this.save(db);
+            return true;
+          }
+          case 'listPlans': return db.plans;
+          case 'savePlan': {
+            db.plans.unshift({ id: 'pl' + Date.now(), ...args[1], status: 'PLANNED' });
+            this.save(db);
+            return true;
+          }
+          case 'listUsers': {
+            const filter = args[1] || {};
+            return filter.status ? db.users.filter(u => u.status === filter.status) : db.users;
+          }
+          case 'createUserByAdmin': {
+            const p = args[1];
+            if (db.users.some(u => u.nik === p.nik)) throw new Error('NIK sudah terdaftar.');
+            db.users.unshift({ id: 'u' + Date.now(), ...p, status: 'APPROVED', createdAt: now });
+            this.save(db);
+            return true;
+          }
+          case 'approveUser': {
+            const u = db.users.find(x => x.id === args[1]);
+            if (u) { u.status = args[2] === 'APPROVE' ? 'APPROVED' : 'REJECTED'; this.save(db); }
+            return true;
+          }
+          case 'changeUserStatus': {
+            const u = db.users.find(x => x.id === args[1]);
+            if (u) { u.status = args[2]; this.save(db); }
+            return true;
+          }
+          case 'changeUserRole': {
+            const u = db.users.find(x => x.id === args[1]);
+            if (u) { u.role = args[2]; this.save(db); }
+            return true;
+          }
+          case 'listDues': {
+            const u = getUserByToken(args[0]);
+            return ['ADMIN', 'PENGURUS'].includes(u.role) ? db.dues : db.dues.filter(d => d.userId === u.id);
+          }
+          case 'saveDue': {
+            const p = args[1];
+            const target = db.users.find(u => u.id === p.userId);
+            db.dues.unshift({ id: 'du' + Date.now(), ...p, name: target?.name || 'Warga' });
+            if (p.status === 'PAID') {
+              db.finance.unshift({ id: 'fi' + Date.now(), type: 'INCOME', category: 'Iuran Warga', description: `Iuran ${p.month} ${p.year} - ${target?.name}`, amount: Number(p.amount), date: now.slice(0, 10), method: p.method || 'Tunai', reference: 'IURAN' });
+            }
+            this.save(db);
+            return true;
+          }
+          case 'listFinance': return db.finance;
+          case 'saveFinance': {
+            db.finance.unshift({ id: 'fi' + Date.now(), ...args[1] });
+            this.save(db);
+            return true;
+          }
+          case 'exportModule': {
+            const mod = args[1];
+            const rows = db[mod] || [];
+            if (!rows.length) throw new Error('Data kosong untuk diexport.');
+            const headers = Object.keys(rows[0]).filter(k => k !== 'password' && k !== 'data');
+            const csv = [headers.join(','), ...rows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            return { name: `RT01_RW04_Pegandekan_${mod}_${now.slice(0, 10)}.csv`, url };
+          }
+          case 'getSettings': return db.settings;
+          case 'saveSettings': {
+            Object.assign(db.settings, args[1]);
+            this.save(db);
+            return true;
+          }
+          case 'getNotifications': return db.notifications;
+          case 'markNotificationRead': {
+            const n = db.notifications.find(x => x.id === args[1]);
+            if (n) { n.read = 'TRUE'; this.save(db); }
+            return true;
+          }
+          case 'logout': return true;
+          default: throw new Error(`Fungsi ${fn} belum tersedia.`);
+        }
+      }
+    };
+
+    function call(fn, args = [], silent = false) {
+      return new Promise((resolve, reject) => {
+        // 1. Jika dibuka langsung di lingkungan Google Apps Script
+        if (!state.isStandalone) {
+          google.script.run
+            .withSuccessHandler(v => resolve(v))
+            .withFailureHandler(e => {
+              if (!silent) toast(e.message || String(e), true);
+              reject(e);
+            })[fn](...args);
+          return;
+        }
+
+        // 2. Jika di-hosting di GitHub Pages / Cloudflare Pages dan APP_SCRIPT_URL sudah diisi
+        if (APP_CONFIG.APP_SCRIPT_URL && APP_CONFIG.APP_SCRIPT_URL.startsWith('http')) {
+          fetch(APP_CONFIG.APP_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: fn, args })
+          })
+            .then(r => r.json())
+            .then(res => {
+              if (!res.ok) throw new Error(res.error || 'Terjadi kesalahan pada server.');
+              resolve(res.data);
+            })
+            .catch(e => {
+              if (!silent) toast(e.message || String(e), true);
+              reject(e);
+            });
+          return;
+        }
+
+        // 3. Mode Demo Offline (LocalStorage) jika APP_SCRIPT_URL belum diisi
+        setTimeout(() => {
+          MockDB.execute(fn, args)
+            .then(resolve)
+            .catch(e => {
+              if (!silent) toast(e.message || String(e), true);
+              reject(e);
+            });
+        }, 100);
+      });
+    }
+
+    // =========================================================================
+    // BOOTSTRAP & BERANDA PUBLIK SANGAT INFORMATIF
+    // =========================================================================
+    async function boot() {
+      try {
+        state.publicData = await call('getPublicData', [], true);
+      } catch (e) {
+        state.publicData = { settings: {}, announcements: [], activities: [], ronda: [], assets: [], stats: {} };
+      }
+
+      if (state.token) {
+        try {
+          const s = await call('getSession', [state.token], true);
+          if (!s.ok) clearSession();
+          else state.user = s.user;
+        } catch (e) { clearSession(); }
+      }
+
+      if (state.user) await renderApp();
+      else renderPublic();
+    }
+
+    function renderPublic() {
+      const d = state.publicData || { settings: {}, announcements: [], activities: [], gallery: [], ronda: [], assets: [], stats: {} };
+      const s = d.settings || {};
+      const nextRonda = (d.ronda || [])[0];
+      const galleryRows = d.gallery || [];
+
+      $('root').innerHTML = `
+        <!-- Top Info Bar Wilayah (Rapi di Mobile & Desktop) -->
+        <div class="bg-brand-900 text-emerald-100 text-[11px] sm:text-xs py-1.5 sm:py-2 px-3 sm:px-4">
+          <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 font-medium min-w-0 truncate">
+              <i class="fa-solid fa-location-dot text-emerald-400 shrink-0"></i>
+              <span class="truncate">RT 01 RW 04 Dusun II, Desa Pegandekan<span class="hidden sm:inline">, Kec. Kemangkon, Kab. Purbalingga</span></span>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span class="hidden md:inline"><i class="fa-solid fa-phone text-emerald-400 mr-1"></i> Ketua RT: ${esc(s.chairmanPhone || '081327456890')}</span>
+              <span class="font-bold text-emerald-300 text-[10px] sm:text-xs"><i class="fa-solid fa-shield-halved mr-1"></i><span class="hidden sm:inline">Layanan </span>24 Jam</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Header (Rapi & Tidak Bertumpuk di Mobile) -->
+        <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+          <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-brand-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <i class="fa-solid fa-house-flag text-base sm:text-xl"></i>
+              </div>
+              <div class="min-w-0">
+                <h1 class="text-sm sm:text-xl font-black text-brand-900 tracking-tight leading-tight truncate">PORTAL RT 01 RW 04</h1>
+                <p class="text-[10px] sm:text-xs font-semibold text-brand-600 truncate">Dusun II • Desa Pegandekan</p>
+              </div>
+            </div>
+
+            <nav class="hidden lg:flex items-center gap-5 text-xs font-bold text-slate-600">
+              <a href="#info-wilayah" class="hover:text-brand-600 transition">Profil Wilayah</a>
+              <a href="#pengumuman-kegiatan" class="hover:text-brand-600 transition">Pengumuman & Agenda</a>
+              <a href="#galeri-kegiatan" class="hover:text-brand-600 transition">Galeri Foto</a>
+              <a href="#inventaris-publik" class="hover:text-brand-600 transition">Inventaris Aset</a>
+              <a href="#pengurus-rt" class="hover:text-brand-600 transition">Struktur Pengurus</a>
+            </nav>
+
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button onclick="showAuthModal('login')" class="px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200/70 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-right-to-bracket"></i> <span>Login</span>
+              </button>
+              <button onclick="showAuthModal('register')" class="hidden sm:inline-flex px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-brand-600 hover:bg-brand-500 shadow-xs transition items-center gap-1.5">
+                <i class="fa-solid fa-user-plus"></i> <span>Daftar</span>
+              </button>
+              <button onclick="showSOS()" title="Darurat SOS" class="px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-extrabold text-white bg-red-600 hover:bg-red-700 shadow-xs flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-truck-medical"></i> <span class="hidden sm:inline">SOS</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-8">
+          
+          <!-- Hero Banner -->
+          <section class="relative rounded-3xl overflow-hidden shadow-xl bg-brand-900 text-white min-h-[380px] flex items-center p-6 sm:p-10 lg:p-12"
+            style="background-image: linear-gradient(100deg, rgba(6,60,49,0.94) 0%, rgba(6,60,49,0.78) 55%, rgba(6,60,49,0.35) 100%), url('${bgUrl}'); background-size: cover; background-position: center;">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center w-full relative z-10">
+              <div class="lg:col-span-7 space-y-4">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-xs text-xs font-bold tracking-wider uppercase text-emerald-200 border border-white/15">
+                  <i class="fa-solid fa-landmark"></i> Sistem Informasi Lingkungan & Pelayanan Warga
+                </div>
+                <h2 class="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
+                  RT 01 RW 04 Dusun II<br>
+                  <span class="text-emerald-300">Desa Pegandekan</span>
+                </h2>
+                <p class="text-sm sm:text-base text-slate-100 leading-relaxed max-w-xl">
+                  Kecamatan Kemangkon, Kabupaten Purbalingga — Wadah digital untuk pengurusan surat pengantar RT, peminjaman inventaris warga, jadwal ronda, serta transparansi kas lingkungan.
+                </p>
+                <div class="pt-2 flex flex-wrap gap-3">
+                  <button onclick="showAuthModal('login')" class="px-5 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-brand-900 font-extrabold text-sm shadow-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-door-open"></i> Masuk Portal Warga / Admin
+                  </button>
+                  <button onclick="showAuthModal('register')" class="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs text-white border border-white/25 font-bold text-sm transition flex items-center gap-2">
+                    <i class="fa-solid fa-id-card"></i> Registrasi Warga Baru
+                  </button>
+                </div>
+              </div>
+
+              <!-- Quick Service Card di Hero -->
+              <div class="lg:col-span-5 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-5 space-y-3">
+                <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-300 flex items-center gap-2">
+                  <i class="fa-solid fa-bolt"></i> Layanan Cepat Warga RT 01
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                  <button onclick="showAuthModal('login')" class="p-3 rounded-xl bg-white/10 hover:bg-white/20 text-left transition border border-white/10">
+                    <i class="fa-solid fa-file-signature text-emerald-300 text-lg mb-1.5 block"></i>
+                    <div class="font-bold">Surat Pengantar</div>
+                    <div class="text-[11px] text-slate-200">KTP, KK, SKCK, SKU</div>
+                  </button>
+                  <button onclick="showAuthModal('login')" class="p-3 rounded-xl bg-white/10 hover:bg-white/20 text-left transition border border-white/10">
+                    <i class="fa-solid fa-tent text-emerald-300 text-lg mb-1.5 block"></i>
+                    <div class="font-bold">Pinjam Aset RT</div>
+                    <div class="text-[11px] text-slate-200">Tenda, Kursi, Sound</div>
+                  </button>
+                  <button onclick="showAuthModal('login')" class="p-3 rounded-xl bg-white/10 hover:bg-white/20 text-left transition border border-white/10">
+                    <i class="fa-solid fa-wallet text-emerald-300 text-lg mb-1.5 block"></i>
+                    <div class="font-bold">Transparansi Kas</div>
+                    <div class="text-[11px] text-slate-200">Iuran & Laporan Kas</div>
+                  </button>
+                  <button onclick="showSOS()" class="p-3 rounded-xl bg-red-500/30 hover:bg-red-500/45 text-left transition border border-red-400/30">
+                    <i class="fa-solid fa-bell text-red-200 text-lg mb-1.5 block"></i>
+                    <div class="font-bold text-red-100">Darurat SOS</div>
+                    <div class="text-[11px] text-red-200">Panggilan Cepat 24 Jam</div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4 Kartu Statistik & Transparansi Publik -->
+          <section id="info-wilayah" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Warga Terdaftar</p>
+                <p class="text-2xl sm:text-3xl font-black text-brand-700 mt-1">${Number(d.stats?.residents || 0)} <span class="text-xs font-semibold text-slate-500">KK / Warga</span></p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 text-xl flex items-center justify-center">
+                <i class="fa-solid fa-users"></i>
+              </div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Saldo Kas RT 01</p>
+                <p class="text-xl sm:text-2xl font-black text-emerald-700 mt-1">${fmtMoney(d.stats?.kasBalance || 0)}</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 text-xl flex items-center justify-center">
+                <i class="fa-solid fa-sack-dollar"></i>
+              </div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Agenda Kegiatan</p>
+                <p class="text-2xl sm:text-3xl font-black text-blue-700 mt-1">${Number(d.stats?.activities || 0)} <span class="text-xs font-semibold text-slate-500">Terjadwal</span></p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 text-xl flex items-center justify-center">
+                <i class="fa-solid fa-calendar-check"></i>
+              </div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Aset Siap Pinjam</p>
+                <p class="text-2xl sm:text-3xl font-black text-amber-700 mt-1">${Number(d.stats?.assets || 0)} <span class="text-xs font-semibold text-slate-500">Unit</span></p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 text-xl flex items-center justify-center">
+                <i class="fa-solid fa-boxes-stacked"></i>
+              </div>
+            </div>
+          </section>
+
+          <!-- Pengumuman, Kegiatan & Jadwal Ronda -->
+          <section id="pengumuman-kegiatan" class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- Pengumuman -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col">
+              <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                <h3 class="font-extrabold text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-bullhorn text-brand-600"></i> Pengumuman Terbaru
+                </h3>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-brand-50 text-brand-700">RT 01</span>
+              </div>
+              <div class="space-y-3 flex-1">
+                ${(d.announcements || []).length ? d.announcements.slice(0, 3).map(r => `
+                  <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 hover:border-brand-200 transition">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-brand-100 text-brand-800">${esc(r.category || 'Umum')}</span>
+                      <span class="text-[11px] text-slate-400"><i class="fa-regular fa-clock mr-1"></i>${fmtDate(r.publishAt)}</span>
+                    </div>
+                    <h4 class="font-bold text-sm text-slate-800">${esc(r.title)}</h4>
+                    <p class="text-xs text-slate-600 mt-1 line-clamp-3 leading-relaxed">${esc(r.content)}</p>
+                  </div>
+                `).join('') : emptyState('Belum ada pengumuman terbaru.')}
+              </div>
+            </div>
+
+            <!-- Kegiatan -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col">
+              <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                <h3 class="font-extrabold text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-calendar-days text-blue-600"></i> Jadwal Kegiatan Warga
+                </h3>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700">Dusun II</span>
+              </div>
+              <div class="space-y-3 flex-1">
+                ${(d.activities || []).length ? d.activities.slice(0, 3).map(r => `
+                  <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex gap-3 items-start">
+                    <div class="w-12 h-12 rounded-xl bg-brand-600 text-white flex flex-col items-center justify-center shrink-0 font-bold text-xs leading-tight shadow-xs">
+                      <span class="text-base font-black">${new Date(r.date).getDate() || '15'}</span>
+                      <span class="text-[10px] uppercase opacity-90">${isNaN(new Date(r.date)) ? 'DES' : new Date(r.date).toLocaleDateString('id-ID', { month: 'short' })}</span>
+                    </div>
+                    <div class="min-w-0">
+                      <h4 class="font-bold text-sm text-slate-800">${esc(r.title)}</h4>
+                      <p class="text-xs text-slate-500 mt-1"><i class="fa-regular fa-clock text-brand-600 mr-1"></i>${esc(r.time || '-')}</p>
+                      <p class="text-xs text-slate-500 truncate"><i class="fa-solid fa-location-dot text-rose-500 mr-1"></i>${esc(r.location || '-')}</p>
+                    </div>
+                  </div>
+                `).join('') : emptyState('Belum ada jadwal kegiatan.')}
+              </div>
+            </div>
+
+            <!-- Ronda Malam -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                  <h3 class="font-extrabold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-emerald-600"></i> Siskamling & Ronda
+                  </h3>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Aktif</span>
+                </div>
+                ${nextRonda ? `
+                  <div class="p-4 rounded-2xl bg-gradient-to-br from-brand-900 to-brand-800 text-white space-y-2.5 shadow-sm">
+                    <div class="flex justify-between items-center">
+                      <span class="text-xs font-bold text-emerald-300 uppercase">${esc(nextRonda.groupName)}</span>
+                      <span class="text-[11px] bg-white/15 px-2.5 py-0.5 rounded-md font-semibold">${fmtDate(nextRonda.date)}</span>
+                    </div>
+                    <p class="text-sm font-bold"><i class="fa-regular fa-clock text-emerald-300 mr-1.5"></i>Pukul ${esc(nextRonda.shift)}</p>
+                    <div class="text-xs text-slate-200 bg-white/10 p-2.5 rounded-xl leading-relaxed">
+                      <span class="font-bold text-emerald-200 block mb-0.5"><i class="fa-solid fa-user-shield mr-1"></i>Petugas Jaga:</span>
+                      ${esc(nextRonda.members)}
+                    </div>
+                    <p class="text-[11px] text-emerald-200 pt-1"><i class="fa-solid fa-house-chimney mr-1"></i>Pos: ${esc(nextRonda.location)}</p>
+                  </div>
+                ` : emptyState('Jadwal ronda belum diatur.')}
+              </div>
+              <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span>Cek jadwal giliran ronda lengkap</span>
+                <button onclick="showAuthModal('login')" class="font-bold text-brand-600 hover:underline">Login Warga <i class="fa-solid fa-arrow-right ml-1"></i></button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Galeri Foto Kegiatan Warga -->
+          <section id="galeri-kegiatan" class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100">
+              <div>
+                <h3 class="font-extrabold text-slate-800 text-base sm:text-lg flex items-center gap-2">
+                  <i class="fa-solid fa-images text-brand-600"></i> Galeri Foto Kegiatan RT 01 RW 04 Dusun II
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Dokumentasi gotong royong, musyawarah warga, pertanian, dan kegiatan sosial Desa Pegandekan.</p>
+              </div>
+              <button onclick="showAuthModal('login')" class="px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-camera"></i> Kelola Galeri
+              </button>
+            </div>
+            ${galleryRows.length ? `
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                ${galleryRows.slice(0, 4).map(g => {
+                  const isVid = g.mediaType === 'video';
+                  const optUrl = optimizeMediaUrl(g.imageUrl, isVid ? 'video' : 'image');
+                  return `
+                  <div onclick="openGalleryLightbox('${g.id}')" class="group cursor-pointer rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50 hover:shadow-md hover:border-brand-300 transition flex flex-col">
+                    <div class="relative aspect-16/10 bg-slate-900 overflow-hidden">
+                      ${isVid ? `
+                        <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-brand-900 text-white">
+                          <div class="w-11 h-11 rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center group-hover:scale-110 transition">
+                            <i class="fa-solid fa-play text-base ml-0.5"></i>
+                          </div>
+                          <span class="text-[10px] font-bold mt-1.5 text-emerald-300 uppercase tracking-wider">Putar Video</span>
+                        </div>
+                      ` : `
+                        <img src="${esc(optUrl)}" loading="lazy" decoding="async" alt="${esc(g.title)}" onerror="this.src='https://placehold.co/800x520/087b5a/ffffff?text=Dokumentasi+RT+01'" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                      `}
+                      <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-brand-900/80 backdrop-blur-xs text-white text-[10px] font-bold">
+                        ${esc(g.category || 'Kegiatan')}
+                      </span>
+                      <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-[9px] font-bold uppercase">
+                        ${isVid ? '<i class="fa-solid fa-video mr-1"></i>VIDEO' : 'WEBP'}
+                      </span>
+                    </div>
+                    <div class="p-3.5 flex-1 flex flex-col justify-between">
+                      <div>
+                        <div class="text-[11px] text-slate-400 mb-1"><i class="fa-regular fa-calendar mr-1"></i>${fmtDate(g.date)}</div>
+                        <h4 class="font-bold text-sm text-slate-800 group-hover:text-brand-700 transition line-clamp-2">${esc(g.title)}</h4>
+                      </div>
+                      <p class="text-xs text-slate-500 mt-2 line-clamp-2 leading-relaxed">${esc(g.description || '')}</p>
+                    </div>
+                  </div>
+                `;
+                }).join('')}
+              </div>
+            ` : emptyState('Belum ada dokumentasi foto kegiatan.')}
+          </section>
+
+          <!-- Inventaris Aset RT & Struktur Kepengurusan -->
+          <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Katalog Inventaris Aset -->
+            <div id="inventaris-publik" class="lg:col-span-6 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                <div>
+                  <h3 class="font-extrabold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-warehouse text-brand-600"></i> Inventaris Aset RT 01 RW 04
+                  </h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Fasilitas bersama yang dapat dipinjam warga Desa Pegandekan.</p>
+                </div>
+                <button onclick="showAuthModal('login')" class="px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition">
+                  Ajukan Pinjam
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${(d.assets || []).slice(0, 4).map(a => `
+                  <div class="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 flex items-start justify-between gap-3">
+                    <div>
+                      <span class="text-[10px] font-bold uppercase text-brand-600">${esc(a.category)}</span>
+                      <h4 class="font-bold text-sm text-slate-800 mt-0.5">${esc(a.name)}</h4>
+                      <p class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-location-dot mr-1"></i>${esc(a.location)}</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold shrink-0">
+                      ${a.available}/${a.quantity} Unit
+                    </span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Profil Wilayah & Struktur Pengurus Lengkap -->
+            <div id="pengurus-rt" class="lg:col-span-6 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div class="mb-4 pb-3 border-b border-slate-100">
+                <h3 class="font-extrabold text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-sitemap text-brand-600"></i> Struktur Pengurus & Pemangku Wilayah
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">RT 01 RW 04 Dusun II, Desa Pegandekan, Kec. Kemangkon</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div class="p-3 rounded-xl bg-brand-50/80 border border-brand-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-user-tie"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-brand-700">Ketua RT 01</div>
+                    <div class="font-extrabold text-slate-900 truncate">${esc(s.chairmanName || 'Bpk Imam Abdillah')}</div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-pen-nib"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-slate-500">Sekretaris RT</div>
+                    <div class="font-bold text-slate-800 truncate">${esc(s.secretaryName || 'Mutirah')}</div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-coins"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-slate-500">Bendahara RT</div>
+                    <div class="font-bold text-slate-800 truncate">${esc(s.treasurerName || 'Ibu Narsiti')}</div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-landmark"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-blue-700">Ketua RW 04</div>
+                    <div class="font-bold text-slate-800 truncate">${esc(s.rwHeadName || 'Bpk. Tohirin')}</div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-map-location-dot"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-emerald-700">Kepala Dusun II</div>
+                    <div class="font-bold text-slate-800 truncate">${esc(s.kadusName || 'Bpk. Sigit Prosetyo')}</div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-scale-balanced"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-amber-700">Anggota BPD</div>
+                    <div class="font-bold text-slate-800 truncate">${esc(s.bpdName || 'Suwandi')}</div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-building-user"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-purple-700">Perangkat Desa</div>
+                    <div class="font-bold text-slate-800 truncate">${esc(s.perangkatName || 'Hadimin')}</div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-lime-100 text-lime-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-seedling"></i></div>
+                  <div class="min-w-0">
+                    <div class="text-[10px] font-bold uppercase text-lime-700">Kelompok Tani</div>
+                    <div class="font-bold text-slate-800 truncate">${esc(s.poktanName || 'Imam Suhudi & Rohman')}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <!-- Footer Informatif -->
+        <footer class="bg-brand-900 text-slate-300 border-t border-brand-800 mt-10">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
+            <div>
+              <div class="flex items-center gap-2.5 text-white font-black text-base mb-2">
+                <i class="fa-solid fa-house-flag text-emerald-400"></i> PORTAL RT 01 RW 04
+              </div>
+              <p class="text-slate-400 leading-relaxed">
+                Sistem Informasi Pelayanan & Administrasi Warga RT 01 RW 04 Dusun II, Desa Pegandekan, Kecamatan Kemangkon, Kabupaten Purbalingga, Jawa Tengah 53381.
+              </p>
+            </div>
+            <div>
+              <h4 class="font-bold text-white uppercase tracking-wider mb-2">Alamat Sekretariat</h4>
+              <p class="text-slate-400 leading-relaxed">
+                <i class="fa-solid fa-map-pin text-emerald-400 mr-1.5"></i> Dusun II RT 01 / RW 04, Desa Pegandekan<br>
+                Kecamatan Kemangkon, Kabupaten Purbalingga<br>
+                Provinsi Jawa Tengah
+              </p>
+            </div>
+            <div>
+              <h4 class="font-bold text-white uppercase tracking-wider mb-2">Akses Portal</h4>
+              <div class="flex flex-wrap gap-2 mt-2">
+                <button onclick="showAuthModal('login')" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold">Login Warga / Admin</button>
+                <button onclick="showAuthModal('register')" class="px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold">Daftar Warga</button>
+              </div>
+            </div>
+          </div>
+          <div class="border-t border-brand-800/80 py-4 text-center text-[11px] text-slate-400">
+            © ${new Date().getFullYear()} Portal RT 01 RW 04 Dusun II Desa Pegandekan • Kec. Kemangkon, Kab. Purbalingga
+          </div>
+        </footer>
+
+        <!-- Floating SOS Button -->
+        <button onclick="showSOS()" title="Panggilan Darurat SOS" class="fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-red-600 hover:bg-red-700 text-white font-black text-xs shadow-xl border-4 border-white sos-pulse flex flex-col items-center justify-center leading-none">
+          <i class="fa-solid fa-truck-medical text-base mb-0.5"></i>
+          <span>SOS</span>
+        </button>
+      `;
+    }
+
+    function openGalleryLightbox(id) {
+      const list = (state.publicData && state.publicData.gallery) || window._galleryCache || [];
+      const item = list.find(g => g.id === id);
+      if (!item) return;
+      const isVid = item.mediaType === 'video';
+      const optUrl = optimizeMediaUrl(item.imageUrl, isVid ? 'video' : 'image');
+      const isDriveIframe = isVid && optUrl.includes('drive.google.com');
+
+      openModal(`<i class="fa-solid ${isVid ? 'fa-video' : 'fa-image'} text-brand-600"></i> ${esc(item.title)}`, `
+        <div class="space-y-3">
+          <div class="rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+            ${isVid ? (
+              isDriveIframe
+                ? `<iframe src="${esc(optUrl)}" class="w-full aspect-video border-0" allow="autoplay; fullscreen" allowfullscreen></iframe>`
+                : `<video src="${esc(optUrl)}" controls autoplay playsinline class="w-full max-h-[60vh] mx-auto"></video>`
+            ) : `
+              <img src="${esc(optUrl)}" alt="${esc(item.title)}" onerror="this.src='https://placehold.co/800x520/087b5a/ffffff?text=Dokumentasi+RT+01'" class="w-full max-h-[60vh] object-contain mx-auto">
+            `}
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-500">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 font-bold">${esc(item.category || 'Kegiatan')}</span>
+              ${item.storage ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]">${esc(item.storage)}</span>` : ''}
+            </div>
+            <span><i class="fa-regular fa-calendar mr-1"></i>${fmtDate(item.date)}</span>
+          </div>
+          <p class="text-sm text-slate-700 leading-relaxed">${esc(item.description || 'Dokumentasi kegiatan warga RT 01 RW 04 Dusun II Desa Pegandekan.')}</p>
+        </div>
+      `, 'max-w-2xl');
+    }
+
+    function showLogin() {
+      showAuthModal('login');
+    }
+
+    function showRegister() {
+      showAuthModal('register');
+    }
+
+    function showAuthModal(defaultTab = 'login') {
+      openModal('<i class="fa-solid fa-house-user text-brand-600"></i> Portal RT 01 RW 04 Pegandekan', `
+        <!-- Sistem Tab Login & Daftar -->
+        <div class="grid grid-cols-2 p-1 bg-slate-100 rounded-xl mb-5">
+          <button type="button" id="tabBtnLogin" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-right-to-bracket"></i> Masuk (Login)
+          </button>
+          <button type="button" id="tabBtnRegister" onclick="switchAuthTab('register')" class="py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-user-plus"></i> Daftar Warga
+          </button>
+        </div>
+
+        <!-- Panel Tab Login -->
+        <div id="authPanelLogin">
+          <form class="space-y-4" onsubmit="doLogin(event)">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">NIK / Username Pengurus</label>
+              <div class="relative">
+                <i class="fa-solid fa-id-card absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+                <input id="loginNik" required value="admin" placeholder="Masukkan NIK atau admin" class="w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 outline-none">
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Password</label>
+              <div class="relative">
+                <i class="fa-solid fa-lock absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+                <input id="loginPass" required type="password" value="123" placeholder="••••••••" class="w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 outline-none">
+              </div>
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-right-to-bracket"></i> Masuk Sekarang
+            </button>
+          </form>
+
+          <!-- Akses Demo Cepat -->
+          <div class="mt-4 p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs">
+            <div class="font-extrabold text-brand-900 mb-1 flex items-center gap-1.5">
+              <i class="fa-solid fa-key text-brand-600"></i> Akun Demo Default Sudah Terisi:
+            </div>
+            <p class="text-slate-600 text-[11px] mb-2.5">Username: <code class="font-bold text-brand-800">admin</code> • Password: <code class="font-bold text-brand-800">123</code> (atau klik pintasan di bawah)</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="quickFillLogin('admin','123')" class="py-2 px-2.5 rounded-lg bg-brand-700 text-white font-bold hover:bg-brand-800 transition text-center">
+                <i class="fa-solid fa-user-shield mr-1"></i> Masuk Admin RT
+              </button>
+              <button type="button" onclick="quickFillLogin('3303010101850001','123')" class="py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 transition text-center">
+                <i class="fa-solid fa-user mr-1"></i> Masuk Warga
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Tab Daftar Warga -->
+        <div id="authPanelRegister" class="hidden">
+          <form class="space-y-3" onsubmit="doRegister(event)">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">NIK (16 Digit)</label>
+                <input id="regNik" required placeholder="3303xxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Nomor Kartu Keluarga (KK)</label>
+                <input id="regKk" placeholder="3303xxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap Sesuai KTP</label>
+                <input id="regName" required placeholder="Nama Lengkap" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">No. HP / WhatsApp</label>
+                <input id="regPhone" required placeholder="08xxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Alamat Rumah di RT 01 RW 04 Dusun II</label>
+              <textarea id="regAddress" required rows="2" placeholder="Contoh: RT 01 RW 04 Dusun II, Desa Pegandekan (Blok / Patokan Rumah)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600"></textarea>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Password</label>
+                <input id="regPass" required type="password" minlength="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Ulangi Password</label>
+                <input id="regPass2" required type="password" minlength="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+              </div>
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-extrabold text-sm shadow-md transition">
+              Kirim Pendaftaran Akun
+            </button>
+          </form>
+        </div>
+      `, 'max-w-lg');
+      switchAuthTab(defaultTab);
+    }
+
+    function switchAuthTab(tab) {
+      const isLogin = tab === 'login';
+      const btnLogin = $('tabBtnLogin');
+      const btnReg = $('tabBtnRegister');
+      const panelLogin = $('authPanelLogin');
+      const panelReg = $('authPanelRegister');
+      if (!btnLogin || !btnReg) return;
+
+      if (isLogin) {
+        btnLogin.className = 'py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-white text-brand-800 shadow-xs';
+        btnReg.className = 'py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-500 hover:text-slate-700';
+        panelLogin.classList.remove('hidden');
+        panelReg.classList.add('hidden');
+      } else {
+        btnReg.className = 'py-2 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-white text-brand-800 shadow-xs';
+        btnLogin.className = 'py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-500 hover:text-slate-700';
+        panelReg.classList.remove('hidden');
+        panelLogin.classList.add('hidden');
+      }
+    }
+
+    function quickFillLogin(nik, pass) {
+      $('loginNik').value = nik;
+      $('loginPass').value = pass;
+      doLogin({ preventDefault: () => {} });
+    }
+
+    function showRegister() {
+      openModal('<i class="fa-solid fa-user-plus text-brand-600"></i> Registrasi Warga RT 01 RW 04', `
+        <form class="space-y-3.5" onsubmit="doRegister(event)">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">NIK (16 Digit)</label>
+              <input id="regNik" required placeholder="3303xxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Nomor Kartu Keluarga (KK)</label>
+              <input id="regKk" placeholder="3303xxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap Sesuai KTP</label>
+              <input id="regName" required placeholder="Nama Lengkap" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">No. HP / WhatsApp</label>
+              <input id="regPhone" required placeholder="08xxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Alamat Rumah di RT 01 RW 04 Dusun II</label>
+            <textarea id="regAddress" required rows="2" placeholder="Contoh: RT 01 RW 04 Dusun II, Desa Pegandekan (Blok / Patokan Rumah)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Password</label>
+              <input id="regPass" required type="password" minlength="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Ulangi Password</label>
+              <input id="regPass2" required type="password" minlength="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-brand-600">
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-extrabold text-sm shadow-md transition">
+            Kirim Pendaftaran Akun
+          </button>
+        </form>
+        <p class="text-center text-xs text-slate-500 mt-4">
+          Sudah punya akun? <button onclick="showLogin()" class="font-bold text-brand-600 hover:underline">Login di sini</button>
+        </p>
+      `);
+    }
+
+    async function doLogin(e) {
+      e.preventDefault();
+      try {
+        const res = await call('login', [{ nik: $('loginNik').value.trim(), password: $('loginPass').value }]);
+        saveSession(res);
+        closeModal();
+        toast(`Selamat datang, ${res.user.name}`);
+        await renderApp();
+      } catch (err) {}
+    }
+
+    async function doRegister(e) {
+      e.preventDefault();
+      if ($('regPass').value !== $('regPass2').value) return toast('Konfirmasi password tidak cocok', true);
+      try {
+        const res = await call('registerCitizen', [{
+          nik: $('regNik').value.trim(),
+          kkNumber: $('regKk').value.trim(),
+          name: $('regName').value.trim(),
+          phone: $('regPhone').value.trim(),
+          email: '',
+          address: $('regAddress').value.trim(),
+          password: $('regPass').value
+        }]);
+        toast(res.message);
+        showLogin();
+      } catch (err) {}
+    }
+
+    // =========================================================================
+    // LAYOUT DASHBOARD WARGA & ADMIN LENGKAP
+    // =========================================================================
+    async function renderApp() {
+      state.dash = await call('getDashboard', [state.token], true).catch(() => null);
+      if (!state.dash) {
+        clearSession();
+        return renderPublic();
+      }
+
+      const u = state.dash.user;
+      const unreadCount = (state.dash.notifications || []).filter(n => String(n.read) !== 'TRUE').length;
+
+      $('root').innerHTML = `
+        <div class="min-h-screen flex bg-slate-50">
+          <!-- Backdrop Mobile -->
+          <div id="sideBackdrop" onclick="toggleSide()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
+
+          <!-- Sidebar Navigasi -->
+          <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-68 bg-brand-900 text-slate-100 flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0 shadow-xl lg:shadow-none">
+            <div class="p-5 flex items-center gap-3 border-b border-brand-800/80">
+              <div class="w-10 h-10 rounded-xl bg-emerald-400 text-brand-900 flex items-center justify-center font-black text-lg shrink-0">
+                <i class="fa-solid fa-house-flag"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="font-black text-sm tracking-tight text-white truncate">PORTAL RT 01 RW 04</div>
+                <div class="text-[11px] text-emerald-300 font-semibold truncate">Dusun II • Pegandekan</div>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-3 py-4 space-y-1 text-xs font-semibold">
+              <div class="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/80">Menu Layanan Warga</div>
+              ${navItem('dashboard', 'fa-gauge-high', 'Dashboard Utama')}
+              ${navItem('letters', 'fa-file-signature', 'Surat Pengantar RT')}
+              ${navItem('borrowings', 'fa-hand-holding-hand', 'Peminjaman Aset RT')}
+              ${navItem('documents', 'fa-folder-open', 'Dokumen Kependudukan')}
+              ${navItem('feedback', 'fa-comments', 'Aspirasi & Aduan')}
+              ${navItem('sos', 'fa-truck-medical', 'Darurat SOS')}
+
+              <div class="px-3 pt-4 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/80">Informasi Lingkungan</div>
+              ${navItem('announcements', 'fa-bullhorn', 'Pengumuman RT')}
+              ${navItem('activities', 'fa-calendar-days', 'Jadwal Kegiatan')}
+              ${navItem('gallery', 'fa-images', 'Galeri Foto Kegiatan')}
+              ${navItem('ronda', 'fa-shield-halved', 'Jadwal Ronda')}
+              ${navItem('plans', 'fa-list-check', 'Program & Anggaran')}
+              ${navItem('dues', 'fa-receipt', 'Status Iuran Warga')}
+              ${navItem('finance', 'fa-wallet', 'Transparansi Kas RT')}
+
+              ${isAdmin() ? `
+                <div class="px-3 pt-4 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Panel Pengurus / Admin</div>
+                ${navItem('users', 'fa-users-gear', 'Data & ACC Warga')}
+                ${navItem('assets', 'fa-boxes-stacked', 'Inventaris Aset RT')}
+                ${navItem('reports', 'fa-file-csv', 'Laporan & Export CSV')}
+                ${navItem('settings', 'fa-sliders', 'Pengaturan Wilayah')}
+              ` : ''}
+            </div>
+
+            <div class="p-3 border-t border-brand-800/80 space-y-1 text-xs font-semibold">
+              ${navItem('profile', 'fa-user-gear', 'Profil & Password')}
+              <button onclick="doLogout()" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-rose-300 hover:bg-rose-950/60 hover:text-rose-200 transition">
+                <i class="fa-solid fa-right-from-bracket w-4 text-center"></i>
+                <span>Keluar Sistem</span>
+              </button>
+            </div>
+          </aside>
+
+          <!-- Main Content Area -->
+          <div class="flex-1 flex flex-col min-w-0">
+            <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3 min-w-0">
+                <button onclick="toggleSide()" class="lg:hidden w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100">
+                  <i class="fa-solid fa-bars"></i>
+                </button>
+                <div class="truncate">
+                  <span class="text-xs font-bold text-brand-600 block">RT 01 RW 04 Dusun II • Desa Pegandekan</span>
+                  <span class="text-[11px] text-slate-400 hidden sm:inline">Kecamatan Kemangkon, Kabupaten Purbalingga</span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 sm:gap-3">
+                <button onclick="go('notifications')" class="relative w-10 h-10 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-600">
+                  <i class="fa-regular fa-bell"></i>
+                  ${unreadCount ? `<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">${unreadCount}</span>` : ''}
+                </button>
+                <button onclick="showSOS()" class="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs">
+                  <i class="fa-solid fa-truck-medical"></i> <span class="hidden sm:inline">SOS</span>
+                </button>
+                <button onclick="go('profile')" class="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50">
+                  <div class="w-7 h-7 rounded-lg bg-brand-600 text-white text-xs font-black flex items-center justify-center">
+                    ${esc((u.name || 'W')[0].toUpperCase())}
+                  </div>
+                  <div class="text-left hidden md:block">
+                    <div class="text-xs font-bold text-slate-800 leading-none">${esc(u.name)}</div>
+                    <div class="text-[10px] font-bold text-brand-600 mt-0.5">${esc(u.role)}</div>
+                  </div>
+                </button>
+              </div>
+            </header>
+
+            <main id="main" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto"></main>
+          </div>
+        </div>
+      `;
+      await go(state.page || 'dashboard');
+    }
+
+    function navItem(id, icon, label) {
+      return `
+        <button id="nav-${id}" onclick="go('${id}')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-200 hover:bg-brand-800 hover:text-white transition text-left">
+          <i class="fa-solid ${icon} w-4 text-center text-emerald-300/90"></i>
+          <span class="truncate">${label}</span>
+        </button>`;
+    }
+
+    function toggleSide() {
+      $('sidebar')?.classList.toggle('-translate-x-full');
+      $('sideBackdrop')?.classList.toggle('hidden');
+    }
+
+    async function go(page) {
+      state.page = page;
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('bg-brand-600', 'text-white', 'shadow-xs'));
+      const active = $('nav-' + page);
+      if (active) active.classList.add('bg-brand-600', 'text-white', 'shadow-xs');
+      $('sidebar')?.classList.add('-translate-x-full');
+      $('sideBackdrop')?.classList.add('hidden');
+      await renderPage();
+    }
+
+    async function renderPage() {
+      const m = $('main');
+      if (!m) return;
+      if (state.page === 'dashboard') return renderDashboard();
+
+      const meta = {
+        profile: ['Profil & Keamanan Akun', 'Kelola biodata warga dan kata sandi akses portal.'],
+        letters: ['Layanan Surat Pengantar RT/RW', 'Ajukan surat pengantar KTP, KK, SKCK, Domisili, dan Usaha secara online.'],
+        borrowings: ['Peminjaman Inventaris Aset RT', 'Ajukan peminjaman tenda, kursi, sound system, dan peralatan milik RT 01.'],
+        feedback: ['Aspirasi, Kritik & Aduan Warga', 'Sampaikan laporan lampu jalan, kebersihan, atau saran untuk pengurus RT.'],
+        sos: ['Pusat Panggilan Darurat SOS', 'Riwayat dan tombol darurat lingkungan RT 01 RW 04 Dusun II.'],
+        documents: ['Arsip Dokumen Kependudukan', 'Simpan salinan digital KTP, KK, dan berkas administrasi warga.'],
+        announcements: ['Papan Pengumuman Resmi RT 01', 'Informasi terbaru untuk seluruh warga Dusun II Desa Pegandekan.'],
+        activities: ['Agenda & Jadwal Kegiatan', 'Jadwal kerja bakti, selapanan, posyandu, dan rapat warga.'],
+        gallery: ['Galeri Foto Kegiatan RT 01 RW 04', 'Unggah dan kelola dokumentasi foto kegiatan warga Dusun II Pegandekan.'],
+        ronda: ['Jadwal Siskamling & Ronda Malam', 'Pembagian regu jaga malam Pos Kamling RT 01 Dusun II.'],
+        plans: ['Rencana Kerja & Anggaran RT', 'Program pembangunan dan sosial bulanan maupun tahunan.'],
+        users: ['Manajemen Data Warga & ACC Akun', 'Verifikasi pendaftaran warga baru, atur hak akses pengurus, dan tambah warga.'],
+        assets: ['Manajemen Inventaris Barang RT', 'Kelola stok, kondisi, dan aturan peminjaman aset lingkungan.'],
+        dues: ['Administrasi Iuran Bulanan Warga', 'Catat dan pantau status pembayaran iuran kas RT bulanan.'],
+        finance: ['Buku Kas & Transparansi Keuangan', 'Pencatatan pemasukan, pengeluaran, dan saldo kas RT 01 RW 04.'],
+        reports: ['Pusat Laporan & Export Data (CSV)', 'Unduh rekap data warga, keuangan, surat, dan inventaris ke Excel/CSV.'],
+        settings: ['Pengaturan Identitas & Pengurus RT', 'Sesuaikan data ketua RT, sekretaris, bendahara, dan kontak darurat.'],
+        notifications: ['Pusat Notifikasi', 'Pemberitahuan aktivitas dan pengumuman terbaru.']
+      };
+
+      const [title, desc] = meta[state.page] || ['Portal RT 01 RW 04', ''];
+      m.innerHTML = `
+        <div class="mb-6">
+          <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">${title}</h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">${desc}</p>
+        </div>
+        <div id="pageBody">${emptyState('Memuat data...')}</div>
+      `;
+
+      const handlers = {
+        profile: pageProfile,
+        letters: pageLetters,
+        borrowings: pageBorrowings,
+        feedback: pageFeedback,
+        sos: pageSOS,
+        documents: pageDocuments,
+        announcements: pageAnnouncements,
+        activities: pageActivities,
+        gallery: pageGallery,
+        ronda: pageRonda,
+        plans: pagePlans,
+        users: pageUsers,
+        assets: pageAssets,
+        dues: pageDues,
+        finance: pageFinance,
+        reports: pageReports,
+        settings: pageSettings,
+        notifications: pageNotifications
+      };
+      if (handlers[state.page]) await handlers[state.page]();
+    }
+
+    function statCard(faIcon, label, val, sub = '') {
+      return `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider truncate">${label}</div>
+            <div class="text-xl sm:text-2xl font-black text-slate-900 mt-1 truncate">${val}</div>
+            ${sub ? `<div class="text-[11px] font-semibold text-brand-600 mt-0.5">${sub}</div>` : ''}
+          </div>
+          <div class="w-11 h-11 rounded-2xl bg-brand-50 text-brand-600 text-lg flex items-center justify-center shrink-0">
+            <i class="fa-solid ${faIcon}"></i>
+          </div>
+        </div>`;
+    }
+
+    // =========================================================================
+    // DASHBOARD ADMIN & WARGA LENGKAP
+    // =========================================================================
+    async function renderDashboard() {
+      const d = await call('getDashboard', [state.token], true);
+      state.dash = d;
+      const s = d.stats || {};
+      const admin = isAdmin();
+
+      $('main').innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-6 bg-gradient-to-r from-brand-900 to-brand-800 text-white p-6 rounded-3xl shadow-md">
+          <div>
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/15 text-emerald-200 text-[11px] font-bold mb-2">
+              <i class="fa-solid fa-location-dot"></i> RT 01 RW 04 Dusun II • Desa Pegandekan
+            </div>
+            <h2 class="text-xl sm:text-2xl font-black tracking-tight">Selamat Datang, ${esc(d.user.name)}</h2>
+            <p class="text-xs sm:text-sm text-emerald-100/90 mt-1">${admin ? 'Panel Kendali Pengurus & Ketua RT 01 — Kelola administrasi warga, surat, aset, dan kas dalam satu layar.' : 'Portal Pelayanan Mandiri Warga RT 01 RW 04 Desa Pegandekan.'}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            ${badge(d.user.role)}
+            ${badge(d.user.status)}
+          </div>
+        </div>
+
+        <!-- 4 Kartu Ringkasan Utama -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          ${statCard('fa-users', 'Warga Aktif', `${s.residents || 0} Warga`, `${s.pendingUsers || 0} menunggu ACC`)}
+          ${admin
+            ? statCard('fa-file-signature', 'Antrian Surat', `${s.pendingLetters || 0} Pengajuan`, 'Perlu verifikasi RT')
+            : statCard('fa-file-signature', 'Status Surat Saya', `${s.pendingLetters || 0} Diproses`, 'Layanan Surat RT')}
+          ${admin
+            ? statCard('fa-sack-dollar', 'Saldo Kas RT 01', fmtMoney(s.kasBalance || 0), `Iuran masuk: ${fmtMoney(s.duesPaid || 0)}`)
+            : statCard('fa-boxes-stacked', 'Pinjaman Aset', `${s.pendingBorrowings || 0} Menunggu`, 'Inventaris RT 01')}
+          ${admin
+            ? statCard('fa-truck-medical', 'Laporan SOS Aktif', `${s.openSOS || 0} Darurat`, `${s.openFeedback || 0} aduan belum dibalas`)
+            : statCard('fa-calendar-days', 'Agenda Kegiatan', `${(d.activities || []).length} Kegiatan`, 'Dusun II Pegandekan')}
+        </div>
+
+        ${admin ? `
+          <!-- Panel Aksi Cepat Khusus Admin / Pengurus RT -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs mb-6">
+            <h3 class="font-extrabold text-slate-800 text-sm mb-3.5 flex items-center gap-2">
+              <i class="fa-solid fa-bolt text-amber-500"></i> Pintasan Manajemen Pengurus RT 01
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs font-bold">
+              <button onclick="openAdminAddUserModal()" class="p-3 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-800 flex flex-col items-center gap-2 text-center transition">
+                <i class="fa-solid fa-user-plus text-lg text-brand-600"></i>
+                <span>Tambah Warga</span>
+              </button>
+              <button onclick="openAnnModal()" class="p-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 flex flex-col items-center gap-2 text-center transition">
+                <i class="fa-solid fa-bullhorn text-lg text-blue-600"></i>
+                <span>Buat Pengumuman</span>
+              </button>
+              <button onclick="openActivityModal()" class="p-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 flex flex-col items-center gap-2 text-center transition">
+                <i class="fa-solid fa-calendar-plus text-lg text-indigo-600"></i>
+                <span>Tambah Kegiatan</span>
+              </button>
+              <button onclick="openDueModal()" class="p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex flex-col items-center gap-2 text-center transition">
+                <i class="fa-solid fa-receipt text-lg text-emerald-600"></i>
+                <span>Catat Iuran</span>
+              </button>
+              <button onclick="openFinanceModal()" class="p-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 flex flex-col items-center gap-2 text-center transition">
+                <i class="fa-solid fa-coins text-lg text-amber-600"></i>
+                <span>Catat Kas RT</span>
+              </button>
+              <button onclick="go('reports')" class="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 flex flex-col items-center gap-2 text-center transition">
+                <i class="fa-solid fa-file-export text-lg text-slate-600"></i>
+                <span>Export Laporan</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Antrian Persetujuan Admin (ACC Warga, Surat Pengantar, Peminjaman Aset) -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
+            <!-- Antrian ACC Akun Warga -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-user-check text-amber-500"></i> ACC Akun Warga (${(d.pendingUsers || []).length})
+                </h3>
+                <button onclick="go('users')" class="text-xs font-bold text-brand-600 hover:underline">Semua</button>
+              </div>
+              ${(d.pendingUsers || []).length ? `<div class="space-y-2.5">${d.pendingUsers.slice(0, 4).map(r => `
+                <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-xs text-slate-900 truncate">${esc(r.name)}</div>
+                    <div class="text-[11px] text-slate-500">NIK: ${esc(r.nik)}</div>
+                  </div>
+                  <button onclick="approveUserAction('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold shrink-0">ACC</button>
+                </div>`).join('')}</div>` : emptyState('Tidak ada akun menunggu ACC.')}
+            </div>
+
+            <!-- Antrian Surat Pengantar -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-file-signature text-blue-600"></i> Surat Pengantar (${(d.pendingLetters || []).length})
+                </h3>
+                <button onclick="go('letters')" class="text-xs font-bold text-brand-600 hover:underline">Kelola</button>
+              </div>
+              ${(d.pendingLetters || []).length ? `<div class="space-y-2.5">${d.pendingLetters.slice(0, 4).map(r => `
+                <div class="p-3 rounded-xl bg-blue-50/60 border border-blue-200/70 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-xs text-slate-900 truncate">${esc(r.userName)}</div>
+                    <div class="text-[11px] text-slate-600 truncate">${esc(r.type)}</div>
+                  </div>
+                  <button onclick="openReviewLetterModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0">Proses</button>
+                </div>`).join('')}</div>` : emptyState('Tidak ada pengajuan surat baru.')}
+            </div>
+
+            <!-- Antrian Peminjaman Aset -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                  <i class="fa-solid fa-hand-holding-hand text-emerald-600"></i> Pinjam Aset (${(d.pendingBorrowings || []).length})
+                </h3>
+                <button onclick="go('borrowings')" class="text-xs font-bold text-brand-600 hover:underline">Kelola</button>
+              </div>
+              ${(d.pendingBorrowings || []).length ? `<div class="space-y-2.5">${d.pendingBorrowings.slice(0, 4).map(r => `
+                <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/70 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-xs text-slate-900 truncate">${esc(r.userName)} (${r.quantity}x)</div>
+                    <div class="text-[11px] text-slate-600 truncate">${esc(r.assetName)}</div>
+                  </div>
+                  <button onclick="openReviewBorrowModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">Tinjau</button>
+                </div>`).join('')}</div>` : emptyState('Tidak ada permohonan pinjam aset.')}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Pengumuman & Jadwal Kegiatan -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-bullhorn text-brand-600"></i> Pengumuman Terbaru RT 01
+              </h3>
+              <button onclick="go('announcements')" class="text-xs font-bold text-brand-600 hover:underline">Lihat Semua</button>
+            </div>
+            <div class="space-y-2.5">
+              ${(d.announcements || []).slice(0, 3).map(r => `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span class="font-bold text-brand-700">${esc(r.category)}</span>
+                    <span>${fmtDate(r.publishAt)}</span>
+                  </div>
+                  <div class="font-bold text-sm text-slate-800">${esc(r.title)}</div>
+                  <div class="text-xs text-slate-500 mt-1 line-clamp-2">${esc(r.content)}</div>
+                </div>`).join('') || emptyState()}
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-extrabold text-slate-800 text-sm flex items-center gap-2">
+                <i class="fa-solid fa-calendar-days text-blue-600"></i> Agenda Kegiatan Terdekat
+              </h3>
+              <button onclick="go('activities')" class="text-xs font-bold text-brand-600 hover:underline">Lihat Semua</button>
+            </div>
+            <div class="space-y-2.5">
+              ${(d.activities || []).slice(0, 3).map(r => `
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3">
+                  <div>
+                    <div class="font-bold text-sm text-slate-800">${esc(r.title)}</div>
+                    <div class="text-xs text-slate-500 mt-1"><i class="fa-regular fa-clock mr-1"></i>${fmtDate(r.date)} • ${esc(r.time || '-')}</div>
+                    <div class="text-xs text-slate-500"><i class="fa-solid fa-location-dot mr-1"></i>${esc(r.location || '-')}</div>
+                  </div>
+                  ${badge(r.category || 'Umum')}
+                </div>`).join('') || emptyState()}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // MODUL PROFIL, SURAT PENGANTAR, PEMINJAMAN, KRITIK, SOS, DOKUMEN, KEGIATAN
+    // =========================================================================
+    async function pageProfile() {
+      const u = state.dash.user;
+      $('pageBody').innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+            <div class="flex items-center gap-4 pb-5 border-b border-slate-100 mb-5">
+              <div class="w-14 h-14 rounded-2xl bg-brand-600 text-white font-black text-xl flex items-center justify-center">
+                ${esc((u.name || 'W')[0].toUpperCase())}
+              </div>
+              <div>
+                <h3 class="font-extrabold text-lg text-slate-900">${esc(u.name)}</h3>
+                <div class="flex items-center gap-2 mt-1">${badge(u.role)} ${badge(u.status)}</div>
+              </div>
+            </div>
+            <form class="space-y-3.5" onsubmit="saveProfile(event)">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label class="block text-xs font-bold text-slate-600 mb-1">NIK</label><input value="${esc(u.nik)}" disabled class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-500"></div>
+                <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap</label><input id="pName" value="${esc(u.name)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label class="block text-xs font-bold text-slate-600 mb-1">No. HP / WhatsApp</label><input id="pPhone" value="${esc(u.phone)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+                <div><label class="block text-xs font-bold text-slate-600 mb-1">Email</label><input id="pEmail" type="email" value="${esc(u.email)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              </div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Alamat Rumah</label><textarea id="pAddress" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">${esc(u.address)}</textarea></div>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs">Simpan Perubahan Profil</button>
+            </form>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+            <h3 class="font-extrabold text-slate-800 mb-4 flex items-center gap-2"><i class="fa-solid fa-key text-brand-600"></i> Ubah Password Akun</h3>
+            <form class="space-y-3.5" onsubmit="changePass(event)">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Password Lama</label><input id="oldPass" type="password" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Password Baru</label><input id="newPass" type="password" minlength="3" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">Perbarui Password</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    async function saveProfile(e) {
+      e.preventDefault();
+      const x = await call('updateProfile', [state.token, { name: $('pName').value, phone: $('pPhone').value, email: $('pEmail').value, address: $('pAddress').value }]);
+      state.user = x.user;
+      state.dash.user = x.user;
+      localStorage.setItem('rt_user', JSON.stringify(x.user));
+      toast('Profil berhasil diperbarui');
+    }
+
+    async function changePass(e) {
+      e.preventDefault();
+      try {
+        await call('changeOwnPassword', [state.token, $('oldPass').value, $('newPass').value]);
+        e.target.reset();
+        toast('Password berhasil diubah');
+      } catch (err) {}
+    }
+
+    async function pageLetters() {
+      const rows = await call('listLetters', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-extrabold text-slate-800">Daftar Permohonan Surat Pengantar</h3>
+            <button onclick="openLetterModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold shadow-xs flex items-center gap-1.5">
+              <i class="fa-solid fa-plus"></i> Ajukan Surat Pengantar
+            </button>
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Pemohon</th><th class="p-3">Jenis Surat</th><th class="p-3">Keperluan</th><th class="p-3">Nomor Surat</th><th class="p-3">Status</th><th class="p-3">Catatan RT</th>${isAdmin() ? '<th class="p-3">Aksi Admin</th>' : ''}</tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3"><b>${esc(r.userName)}</b><div class="text-slate-400">NIK: ${esc(r.nik)}</div></td>
+                  <td class="p-3 font-semibold">${esc(r.type)}</td>
+                  <td class="p-3">${esc(r.purpose)}</td>
+                  <td class="p-3 font-mono font-bold text-brand-700">${esc(r.letterNumber || '-')}</td>
+                  <td class="p-3">${badge(r.status)}</td>
+                  <td class="p-3 text-slate-500">${esc(r.note || '-')}</td>
+                  ${isAdmin() ? `<td class="p-3"><button onclick="openReviewLetterModal('${r.id}')" class="px-3 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold">Proses</button></td>` : ''}
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState('Belum ada pengajuan surat pengantar.')}
+        </div>
+      `;
+    }
+
+    function openLetterModal() {
+      openModal('<i class="fa-solid fa-file-signature text-brand-600"></i> Ajukan Surat Pengantar RT 01 RW 04', `
+        <form class="space-y-3.5" onsubmit="submitLetter(event)">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Jenis Surat Pengantar</label>
+            <select id="letType" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+              <option>Surat Pengantar Pembuatan / Perpanjangan KTP</option>
+              <option>Surat Pengantar Perubahan Kartu Keluarga (KK)</option>
+              <option>Surat Pengantar Pembuatan SKCK</option>
+              <option>Surat Keterangan Domisili Warga Desa Pegandekan</option>
+              <option>Surat Keterangan Usaha (SKU)</option>
+              <option>Surat Keterangan Tidak Mampu (SKTM)</option>
+              <option>Surat Pengantar Nikah (N1 - N4)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Keperluan / Keterangan Tambahan</label>
+            <textarea id="letPurpose" required rows="3" placeholder="Jelaskan keperluan pengajuan surat..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm">Kirim Permohonan Surat</button>
+        </form>
+      `);
+    }
+
+    async function submitLetter(e) {
+      e.preventDefault();
+      await call('submitLetter', [state.token, { type: $('letType').value, purpose: $('letPurpose').value }]);
+      closeModal();
+      toast('Permohonan surat pengantar terkirim ke Ketua RT 01');
+      pageLetters();
+    }
+
+    function openReviewLetterModal(id) {
+      const no = `${String(Math.floor(Math.random() * 89) + 10).padStart(3, '0')}/RT01-RW04/PGD/${new Date().getFullYear()}`;
+      openModal('<i class="fa-solid fa-stamp text-brand-600"></i> Penerbitan Nomor Surat Pengantar RT', `
+        <form class="space-y-3.5" onsubmit="submitReviewLetter(event,'${id}')">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Keputusan</label>
+            <select id="revLetStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+              <option value="APPROVED">Setujui & Terbitkan Nomor Surat</option>
+              <option value="REJECTED">Tolak Pengajuan</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Nomor Surat Resmi RT 01 RW 04 Pegandekan</label>
+            <input id="revLetNum" value="${no}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Catatan Pengambilan Surat</label>
+            <textarea id="revLetNote" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">Surat sudah ditandatangani Ketua RT 01 (Bpk Imam Abdillah), silakan diambil.</textarea>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Keputusan</button>
+        </form>
+      `);
+    }
+
+    async function submitReviewLetter(e, id) {
+      e.preventDefault();
+      await call('reviewLetter', [state.token, id, $('revLetStatus').value, $('revLetNum').value, $('revLetNote').value]);
+      closeModal();
+      toast('Status surat pengantar diperbarui');
+      if (state.page === 'letters') pageLetters(); else renderDashboard();
+    }
+
+    async function pageBorrowings() {
+      const [assets, rows] = await Promise.all([call('listAssets', [state.token], true), call('listBorrowings', [state.token], true)]);
+      window._assets = assets;
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-extrabold text-slate-800">Riwayat Peminjaman Inventaris RT 01</h3>
+            <button onclick="openBorrowModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold shadow-xs flex items-center gap-1.5">
+              <i class="fa-solid fa-plus"></i> Ajukan Peminjaman Aset
+            </button>
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Peminjam</th><th class="p-3">Aset RT</th><th class="p-3">Tanggal Pakai</th><th class="p-3">Qty</th><th class="p-3">Keperluan</th><th class="p-3">Status</th><th class="p-3">Catatan</th>${isAdmin() ? '<th class="p-3">Aksi Admin</th>' : ''}</tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3 font-bold">${esc(r.userName || '-')}</td>
+                  <td class="p-3 font-semibold text-brand-800">${esc(r.assetName)}</td>
+                  <td class="p-3">${fmtDate(r.startDate)} – ${fmtDate(r.endDate)}</td>
+                  <td class="p-3 font-bold">${r.quantity}</td>
+                  <td class="p-3">${esc(r.purpose)}</td>
+                  <td class="p-3">${badge(r.status)}</td>
+                  <td class="p-3 text-slate-500">${esc(r.reviewNote || '-')}</td>
+                  ${isAdmin() ? `<td class="p-3">
+                    ${r.status === 'PENDING' ? `<button onclick="openReviewBorrowModal('${r.id}')" class="px-2.5 py-1 rounded-lg bg-brand-600 text-white font-bold">ACC/Tolak</button>` : ''}
+                    ${r.status === 'APPROVED' ? `<button onclick="markReturned('${r.id}')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold">Kembalikan</button>` : ''}
+                  </td>` : ''}
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState('Belum ada pengajuan peminjaman aset.')}
+        </div>
+      `;
+    }
+
+    function openBorrowModal() {
+      const assets = (window._assets || []).filter(a => Number(a.available) > 0);
+      openModal('<i class="fa-solid fa-hand-holding-hand text-brand-600"></i> Ajukan Peminjaman Aset RT 01', `
+        <form class="space-y-3.5" onsubmit="submitBorrow(event)">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Pilih Inventaris Aset</label>
+            <select id="bAsset" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+              ${assets.map(a => `<option value="${a.id}">${esc(a.name)} (Tersedia: ${a.available} unit)</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Pinjam</label><input id="bStart" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Kembali</label><input id="bEnd" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Jumlah Unit</label><input id="bQty" type="number" min="1" value="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Keperluan Pemakaian</label><textarea id="bPurpose" required rows="2" placeholder="Contoh: Acara hajatan keluarga / pengajian warga" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Kirim Permohonan</button>
+        </form>
+      `);
+    }
+
+    async function submitBorrow(e) {
+      e.preventDefault();
+      try {
+        await call('borrowAsset', [state.token, { assetId: $('bAsset').value, startDate: $('bStart').value, endDate: $('bEnd').value, quantity: $('bQty').value, purpose: $('bPurpose').value }]);
+        closeModal();
+        toast('Permohonan peminjaman aset berhasil dikirim');
+        pageBorrowings();
+      } catch (err) {}
+    }
+
+    function openReviewBorrowModal(id) {
+      openModal('<i class="fa-solid fa-clipboard-check text-brand-600"></i> Persetujuan Peminjaman Aset RT', `
+        <form class="space-y-3.5" onsubmit="submitReviewBorrow(event,'${id}')">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Keputusan</label><select id="revBorStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option value="APPROVED">Setujui Peminjaman (ACC)</option><option value="REJECTED">Tolak Peminjaman</option></select></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Catatan Pengambilan</label><textarea id="revBorNote" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">Silakan ambil barang di Gudang Inventaris RT 01 Dusun II.</textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Keputusan</button>
+        </form>
+      `);
+    }
+
+    async function submitReviewBorrow(e, id) {
+      e.preventDefault();
+      await call('reviewBorrowing', [state.token, id, $('revBorStatus').value, $('revBorNote').value]);
+      closeModal();
+      toast('Status peminjaman diperbarui');
+      if (state.page === 'borrowings') pageBorrowings(); else renderDashboard();
+    }
+
+    async function markReturned(id) {
+      await call('returnBorrowing', [state.token, id]);
+      toast('Aset ditandai sudah dikembalikan & stok dipulihkan');
+      pageBorrowings();
+    }
+
+    async function pageFeedback() {
+      const rows = await call('listFeedback', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-extrabold text-slate-800">Aspirasi, Kritik & Saran Warga</h3>
+            <button onclick="openFeedbackModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-paper-plane"></i> Tulis Aspirasi / Aduan
+            </button>
+          </div>
+          ${rows.length ? `<div class="space-y-3">${rows.map(r => `
+            <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-sm text-slate-900">${esc(r.title)}</span>
+                  ${badge(r.category)}
+                </div>
+                <div class="flex items-center gap-2">${badge(r.status)} <span class="text-xs text-slate-400">${fmtDate(r.createdAt)}</span></div>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">${esc(r.message)}</p>
+              ${r.reply ? `<div class="mt-2.5 p-3 rounded-lg bg-brand-50 border border-brand-200 text-xs text-brand-900"><b><i class="fa-solid fa-reply mr-1"></i>Tanggapan Pengurus RT:</b> ${esc(r.reply)}</div>` : ''}
+              ${isAdmin() && !r.reply ? `<button onclick="openReplyFeedbackModal('${r.id}')" class="mt-2.5 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-bold">Balas Tanggapan</button>` : ''}
+            </div>`).join('')}</div>` : emptyState('Belum ada aspirasi atau aduan masuk.')}
+        </div>
+      `;
+    }
+
+    function openFeedbackModal() {
+      openModal('<i class="fa-solid fa-comments text-brand-600"></i> Kirim Aspirasi / Aduan Warga', `
+        <form class="space-y-3.5" onsubmit="submitFeedback(event)">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label><select id="fCat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option>Pelayanan Administrasi</option><option>Infrastruktur & PJU</option><option>Kebersihan Lingkungan</option><option>Keamanan & Ronda</option><option>Sosial Kemasyarakatan</option></select></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Judul Singkat</label><input id="fTitle" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Isi Laporan / Saran</label><textarea id="fMsg" required rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Kirim Sekarang</button>
+        </form>
+      `);
+    }
+
+    async function submitFeedback(e) {
+      e.preventDefault();
+      await call('submitFeedback', [state.token, { category: $('fCat').value, title: $('fTitle').value, message: $('fMsg').value }]);
+      closeModal();
+      toast('Aspirasi Anda berhasil dikirim');
+      pageFeedback();
+    }
+
+    function openReplyFeedbackModal(id) {
+      openModal('<i class="fa-solid fa-reply text-brand-600"></i> Tanggapi Aspirasi Warga', `
+        <form class="space-y-3" onsubmit="submitReplyFeedback(event,'${id}')">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Jawaban Resmi Pengurus RT 01</label><textarea id="fbReplyText" required rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Kirim Tanggapan</button>
+        </form>
+      `);
+    }
+
+    async function submitReplyFeedback(e, id) {
+      e.preventDefault();
+      await call('replyFeedback', [state.token, id, $('fbReplyText').value]);
+      closeModal();
+      toast('Tanggapan berhasil disimpan');
+      pageFeedback();
+    }
+
+    async function pageSOS() {
+      const rows = await call('listSOS', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-extrabold text-slate-800">Riwayat Panggilan Darurat Lingkungan</h3>
+            <button onclick="showSOS()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold flex items-center gap-1.5">
+              <i class="fa-solid fa-truck-medical"></i> KIRIM SINYAL SOS
+            </button>
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Pelapor</th><th class="p-3">Lokasi Kejadian</th><th class="p-3">Keterangan Darurat</th><th class="p-3">Status</th><th class="p-3">Waktu</th>${isAdmin() ? '<th class="p-3">Aksi</th>' : ''}</tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3 font-bold">${esc(r.name)}<div class="text-slate-400 font-normal">${esc(r.phone)}</div></td>
+                  <td class="p-3">${esc(r.location || '-')}</td>
+                  <td class="p-3 font-semibold text-red-700">${esc(r.message)}</td>
+                  <td class="p-3">${badge(r.status)}</td>
+                  <td class="p-3">${fmtDate(r.createdAt)}</td>
+                  ${isAdmin() ? `<td class="p-3">${r.status === 'OPEN' ? `<button onclick="handleSOS('${r.id}')" class="px-3 py-1 rounded-lg bg-brand-600 text-white font-bold">Tangani</button>` : '<span class="text-slate-400">Selesai</span>'}</td>` : ''}
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState('Aman terkendali. Belum ada panggilan darurat SOS.')}
+        </div>
+      `;
+    }
+
+    function showSOS() {
+      if (!state.token) {
+        toast('Silakan login terlebih dahulu untuk mengirim sinyal SOS darurat', true);
+        return showLogin();
+      }
+      openModal('<span class="text-red-600"><i class="fa-solid fa-truck-medical"></i> PANGGILAN DARURAT SOS RT 01</span>', `
+        <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 mb-4 leading-relaxed">
+          <b>Perhatian:</b> Sinyal darurat akan langsung diteruskan ke Ketua RT 01 (Bpk Imam Abdillah) dan petugas keamanan Dusun II Desa Pegandekan.
+        </div>
+        <form class="space-y-3.5" onsubmit="sendSOS(event)">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Lokasi / Patokan Rumah</label><input id="sLocation" required placeholder="Contoh: Dekat Pos Kamling RT 01 Dusun II" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Jenis Keadaan Darurat</label><textarea id="sMessage" required rows="2" placeholder="Contoh: Warga butuh ambulans / kebakaran / gangguan keamanan..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-lg">KIRIM SINYAL DARURAT SEKARANG</button>
+        </form>
+      `);
+    }
+
+    async function sendSOS(e) {
+      e.preventDefault();
+      await call('sendSOS', [state.token, { location: $('sLocation').value, message: $('sMessage').value }]);
+      closeModal();
+      toast('Sinyal SOS berhasil dikirim ke pengurus RT!');
+      if (state.page === 'sos') pageSOS();
+    }
+
+    async function handleSOS(id) {
+      await call('handleSOS', [state.token, id, 'HANDLED', 'Sudah ditangani tim RT 01 Dusun II']);
+      toast('Laporan SOS ditandai sudah ditangani');
+      pageSOS();
+    }
+
+    async function pageDocuments() {
+      const rows = await call('listDocuments', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-extrabold text-slate-800">Arsip Dokumen Kependudukan Warga</h3>
+            <button onclick="openDocModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Unggah Dokumen
+            </button>
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Nama File</th><th class="p-3">Jenis Berkas</th><th class="p-3">Keterangan</th><th class="p-3">Status</th><th class="p-3">Tanggal</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3 font-bold">${esc(r.name)}</td>
+                  <td class="p-3">${esc(r.type)}</td>
+                  <td class="p-3 text-slate-500">${esc(r.note || '-')}</td>
+                  <td class="p-3">${badge(r.status)}</td>
+                  <td class="p-3">${fmtDate(r.createdAt)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState('Belum ada dokumen yang diunggah.')}
+        </div>
+      `;
+    }
+
+    function openDocModal() {
+      openModal('<i class="fa-solid fa-cloud-arrow-up text-brand-600"></i> Unggah Dokumen Kependudukan', `
+        <form class="space-y-3" onsubmit="uploadDoc(event)">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Jenis Dokumen</label><select id="dType" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option>Kartu Keluarga (KK)</option><option>KTP Elektronik</option><option>Akta Kelahiran / Kematian</option><option>Surat Pindah Datang</option></select></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Pilih File (PDF / JPG / PNG)</label><input id="dFile" type="file" required class="w-full text-xs border border-slate-300 rounded-xl p-2"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Catatan</label><input id="dNote" placeholder="Contoh: KK Kepala Keluarga" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Unggah Berkas</button>
+        </form>
+      `);
+    }
+
+    async function uploadDoc(e) {
+      e.preventDefault();
+      const f = $('dFile').files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        await call('uploadDocument', [state.token, { name: f.name, type: $('dType').value, data: reader.result, mimeType: f.type, note: $('dNote').value }]);
+        closeModal();
+        toast('Dokumen berhasil diunggah');
+        pageDocuments();
+      };
+      reader.readAsDataURL(f);
+    }
+
+    async function pageAnnouncements() {
+      const rows = await call('listAnnouncements', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-800">Daftar Pengumuman Resmi</h3>
+            ${isAdmin() ? '<button onclick="openAnnModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> Buat Pengumuman</button>' : ''}
+          </div>
+          ${rows.length ? `<div class="space-y-3">${rows.map(r => `
+            <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex items-start justify-between gap-4">
+              <div>
+                <div class="flex items-center gap-2 mb-1">${badge(r.category)} <span class="text-xs text-slate-400">${fmtDate(r.publishAt)}</span></div>
+                <h4 class="font-bold text-sm text-slate-900">${esc(r.title)}</h4>
+                <p class="text-xs text-slate-600 mt-1 leading-relaxed">${esc(r.content)}</p>
+              </div>
+              ${isAdmin() ? `<button onclick="deleteAnn('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold shrink-0">Hapus</button>` : ''}
+            </div>`).join('')}</div>` : emptyState()}
+        </div>
+      `;
+    }
+
+    function openAnnModal() {
+      openModal('<i class="fa-solid fa-bullhorn text-brand-600"></i> Terbitkan Pengumuman Baru', `
+        <form class="space-y-3" onsubmit="saveAnn(event)">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Judul Pengumuman</label><input id="aTitle" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label><select id="aCat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option>Umum</option><option>Kebersihan</option><option>Pelayanan</option><option>Keamanan</option><option>Keuangan</option></select></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Isi Pengumuman</label><textarea id="aContent" required rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Publikasikan</button>
+        </form>
+      `);
+    }
+
+    async function saveAnn(e) {
+      e.preventDefault();
+      await call('saveAnnouncement', [state.token, { title: $('aTitle').value, category: $('aCat').value, content: $('aContent').value, status: 'PUBLISHED' }]);
+      closeModal();
+      toast('Pengumuman diterbitkan');
+      if (state.page === 'announcements') pageAnnouncements(); else renderDashboard();
+    }
+
+    async function deleteAnn(id) {
+      await call('deleteAnnouncement', [state.token, id]);
+      toast('Pengumuman dihapus');
+      pageAnnouncements();
+    }
+
+    async function pageActivities() {
+      const rows = await call('listActivities', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-800">Jadwal Kegiatan Warga</h3>
+            ${isAdmin() ? '<button onclick="openActivityModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> Tambah Kegiatan</button>' : ''}
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Kegiatan</th><th class="p-3">Tanggal & Jam</th><th class="p-3">Lokasi</th><th class="p-3">Kategori</th>${isAdmin() ? '<th class="p-3">Aksi</th>' : ''}</tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3"><b>${esc(r.title)}</b><div class="text-slate-500">${esc(r.description || '')}</div></td>
+                  <td class="p-3 font-semibold">${fmtDate(r.date)}<div class="text-slate-400 font-normal">${esc(r.time || '-')}</div></td>
+                  <td class="p-3">${esc(r.location || '-')}</td>
+                  <td class="p-3">${badge(r.category || 'Umum')}</td>
+                  ${isAdmin() ? `<td class="p-3"><button onclick="deleteActivity('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold">Hapus</button></td>` : ''}
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState()}
+        </div>
+      `;
+    }
+
+    function openActivityModal() {
+      openModal('<i class="fa-solid fa-calendar-plus text-brand-600"></i> Tambah Agenda Kegiatan Warga', `
+        <form class="space-y-3" onsubmit="saveActivity(event)">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Kegiatan</label><input id="acTitle" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tanggal</label><input id="acDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Waktu</label><input id="acTime" placeholder="07.00 WIB" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Lokasi</label><input id="acLocation" value="Dusun II Desa Pegandekan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label><select id="acCat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option>Sosial</option><option>Kebersihan</option><option>Kesehatan</option><option>Keamanan</option></select></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Keterangan</label><textarea id="acDesc" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Kegiatan</button>
+        </form>
+      `);
+    }
+
+    async function saveActivity(e) {
+      e.preventDefault();
+      await call('saveActivity', [state.token, { title: $('acTitle').value, date: $('acDate').value, time: $('acTime').value, location: $('acLocation').value, category: $('acCat').value, description: $('acDesc').value }]);
+      closeModal();
+      toast('Jadwal kegiatan ditambahkan');
+      if (state.page === 'activities') pageActivities(); else renderDashboard();
+    }
+
+    async function deleteActivity(id) {
+      await call('deleteActivity', [state.token, id]);
+      toast('Kegiatan dihapus');
+      pageActivities();
+    }
+
+    // =========================================================================
+    // MODUL GALERI FOTO & VIDEO KEGIATAN (CLOUDINARY + GOOGLE DRIVE + AUTO WEBP)
+    // =========================================================================
+    async function pageGallery() {
+      const rows = await call('listGallery', [state.token], true);
+      window._galleryCache = rows;
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <h3 class="font-extrabold text-slate-800">Album Foto (Auto-WebP) & Video Kegiatan Warga</h3>
+              <p class="text-xs text-slate-500">Mendukung Cloudinary API, Google Drive, serta kompresi otomatis WebP agar muat cepat.</p>
+            </div>
+            ${isAdmin() ? `<button onclick="openGalleryModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold shadow-xs flex items-center gap-1.5">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Unggah Foto / Video
+            </button>` : ''}
+          </div>
+          ${rows.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${rows.map(g => {
+                const isVid = g.mediaType === 'video';
+                const optUrl = optimizeMediaUrl(g.imageUrl, isVid ? 'video' : 'image');
+                return `
+                <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50/70 flex flex-col justify-between group">
+                  <div>
+                    <div onclick="openGalleryLightbox('${g.id}')" class="relative aspect-16/10 bg-slate-900 overflow-hidden cursor-pointer">
+                      ${isVid ? `
+                        <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-brand-900 text-white">
+                          <i class="fa-solid fa-circle-play text-3xl text-emerald-400 group-hover:scale-110 transition"></i>
+                          <span class="text-[11px] font-bold mt-2">Klik Putar Video</span>
+                        </div>
+                      ` : `
+                        <img src="${esc(optUrl)}" loading="lazy" decoding="async" alt="${esc(g.title)}" onerror="this.src='https://placehold.co/800x520/087b5a/ffffff?text=Dokumentasi+RT+01'" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                      `}
+                      <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-brand-900/80 text-white text-[10px] font-bold">
+                        ${esc(g.category || 'Kegiatan')}
+                      </span>
+                      <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/65 text-white text-[10px] font-bold">
+                        ${esc(g.storage || (isVid ? 'VIDEO' : 'WEBP'))}
+                      </span>
+                    </div>
+                    <div class="p-4">
+                      <div class="text-[11px] text-slate-400 mb-1"><i class="fa-regular fa-calendar mr-1"></i>${fmtDate(g.date)}</div>
+                      <h4 onclick="openGalleryLightbox('${g.id}')" class="font-bold text-sm text-slate-900 cursor-pointer hover:text-brand-700">${esc(g.title)}</h4>
+                      <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">${esc(g.description || '')}</p>
+                    </div>
+                  </div>
+                  ${isAdmin() ? `
+                    <div class="px-4 pb-3 pt-1 flex justify-end">
+                      <button onclick="deleteGalleryItem('${g.id}')" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1">
+                        <i class="fa-solid fa-trash-can"></i> Hapus
+                      </button>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+              }).join('')}
+            </div>
+          ` : emptyState('Belum ada foto atau video kegiatan yang diunggah.')}
+        </div>
+      `;
+    }
+
+    function openGalleryModal() {
+      openModal('<i class="fa-solid fa-cloud-arrow-up text-brand-600"></i> Unggah Dokumentasi (Auto-WebP / Cloudinary / Drive)', `
+        <form class="space-y-3.5" onsubmit="saveGalleryItem(event)">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Judul Dokumentasi Kegiatan</label>
+            <input id="galTitle" required placeholder="Contoh: Kerja Bakti Jalan Dusun II Pegandekan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label>
+              <select id="galCat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option>Kebersihan</option>
+                <option>Sosial</option>
+                <option>Pertanian</option>
+                <option>Kesehatan</option>
+                <option>Keamanan</option>
+                <option>Pembangunan</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Kegiatan</label>
+              <input id="galDate" type="date" required value="${new Date().toISOString().slice(0, 10)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Jenis Media</label>
+              <select id="galMediaType" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="image">Foto (Kompresi Otomatis WebP)</option>
+                <option value="video">Video Kegiatan</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Tujuan Penyimpanan</label>
+              <select id="galStorage" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="AUTO_WEBP">Otomatis Kompres WebP (Lokal/Drive)</option>
+                <option value="CLOUDINARY">Upload ke Cloudinary API (CDN Cepat)</option>
+                <option value="GOOGLE_DRIVE">Link / File Google Drive</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Pilih File Foto / Video dari Perangkat</label>
+            <input id="galFile" type="file" accept="image/*,video/*" class="w-full text-xs border border-slate-300 rounded-xl p-2 bg-slate-50">
+            <p class="text-[11px] text-emerald-700 mt-1"><i class="fa-solid fa-bolt mr-1"></i>Foto otomatis dikonversi menjadi <b>.webp</b> ringan (maks 1280px) sebelum diunggah.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Atau Tempel Link Google Drive / Cloudinary URL</label>
+            <input id="galUrl" placeholder="https://drive.google.com/file/d/... atau https://res.cloudinary.com/..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Deskripsi Singkat</label>
+            <textarea id="galDesc" rows="2" placeholder="Ceritakan singkat jalannya kegiatan..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+          </div>
+          <button id="galSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm flex items-center justify-center gap-2">
+            <i class="fa-solid fa-check"></i> Proses & Simpan ke Galeri
+          </button>
+        </form>
+      `);
+    }
+
+    async function saveGalleryItem(e) {
+      e.preventDefault();
+      const btn = $('galSubmitBtn');
+      const fileInput = $('galFile').files[0];
+      const urlInput = $('galUrl').value.trim();
+      const mediaType = $('galMediaType').value;
+      const storageMode = $('galStorage').value;
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengompresi & Mengunggah...';
+      }
+
+      try {
+        let finalUrl = urlInput;
+        let storageBadge = storageMode;
+
+        if (fileInput) {
+          const isImage = fileInput.type.startsWith('image/');
+          if (isImage) {
+            // Kompresi gambar menjadi WebP otomatis di browser
+            const compressed = await compressImageToWebP(fileInput, 1280, 0.8);
+            toast(`Gambar dikompres ke WebP (${compressed.sizeKB} KB)`);
+
+            if (storageMode === 'CLOUDINARY') {
+              const cloudRes = await uploadToCloudinary(compressed.file, 'image');
+              finalUrl = cloudRes.url;
+              storageBadge = 'Cloudinary WebP';
+            } else {
+              finalUrl = compressed.dataUrl;
+              storageBadge = 'WebP Ringan';
+            }
+          } else {
+            // File Video
+            if (storageMode === 'CLOUDINARY') {
+              const cloudRes = await uploadToCloudinary(fileInput, 'video');
+              finalUrl = cloudRes.url;
+              storageBadge = 'Cloudinary Video';
+            } else {
+              finalUrl = await new Promise((res) => {
+                const r = new FileReader();
+                r.onload = () => res(r.result);
+                r.readAsDataURL(fileInput);
+              });
+              storageBadge = 'Video Lokal';
+            }
+          }
+        } else if (urlInput) {
+          finalUrl = optimizeMediaUrl(urlInput, mediaType);
+          storageBadge = urlInput.includes('drive.google.com') ? 'Google Drive' : urlInput.includes('cloudinary.com') ? 'Cloudinary' : 'Link Media';
+        } else {
+          finalUrl = 'https://placehold.co/800x520/087b5a/ffffff?text=Kegiatan+RT+01+Pegandekan';
+          storageBadge = 'WebP';
+        }
+
+        await call('saveGallery', [state.token, {
+          title: $('galTitle').value.trim(),
+          category: $('galCat').value,
+          mediaType,
+          storage: storageBadge,
+          date: $('galDate').value,
+          imageUrl: finalUrl,
+          description: $('galDesc').value.trim()
+        }]);
+        closeModal();
+        toast('Dokumentasi berhasil disimpan ke galeri!');
+        pageGallery();
+      } catch (err) {
+        toast(err.message || 'Gagal mengunggah media', true);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-check"></i> Proses & Simpan ke Galeri';
+        }
+      }
+    }
+
+    async function deleteGalleryItem(id) {
+      await call('deleteGallery', [state.token, id]);
+      toast('Foto kegiatan dihapus dari galeri');
+      pageGallery();
+    }
+
+    async function pageRonda() {
+      const rows = await call('listRonda', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-800">Jadwal Ronda Malam & Siskamling</h3>
+            ${isAdmin() ? '<button onclick="openRondaModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> Tambah Jadwal Ronda</button>' : ''}
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Tanggal</th><th class="p-3">Shift Jam</th><th class="p-3">Kelompok / Regu</th><th class="p-3">Petugas Ronda</th><th class="p-3">Pos Kamling</th><th class="p-3">Status</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3 font-semibold">${fmtDate(r.date)}</td>
+                  <td class="p-3">${esc(r.shift)}</td>
+                  <td class="p-3 font-bold text-brand-800">${esc(r.groupName)}</td>
+                  <td class="p-3">${esc(r.members || '-')}</td>
+                  <td class="p-3">${esc(r.location || '-')}</td>
+                  <td class="p-3">${badge(r.status)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState('Belum ada jadwal ronda.')}
+        </div>
+      `;
+    }
+
+    function openRondaModal() {
+      openModal('<i class="fa-solid fa-shield-halved text-brand-600"></i> Buat Jadwal Ronda Baru', `
+        <form class="space-y-3" onsubmit="saveRonda(event)">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tanggal</label><input id="rDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Shift Jam</label><input id="rShift" value="22.00 – 02.00 WIB" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Kelompok / Regu</label><input id="rGroup" required placeholder="Contoh: Kelompok 3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Anggota Ronda (pisahkan dengan koma)</label><textarea id="rMembers" required rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Lokasi Pos</label><input id="rLocation" value="Pos Kamling RT 01 Dusun II" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Jadwal</button>
+        </form>
+      `);
+    }
+
+    async function saveRonda(e) {
+      e.preventDefault();
+      await call('saveRonda', [state.token, { date: $('rDate').value, shift: $('rShift').value, groupName: $('rGroup').value, members: $('rMembers').value, location: $('rLocation').value }]);
+      closeModal();
+      toast('Jadwal ronda disimpan');
+      pageRonda();
+    }
+
+    async function pagePlans() {
+      const rows = await call('listPlans', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-800">Rencana Kerja & Anggaran RT 01 RW 04</h3>
+            ${isAdmin() ? '<button onclick="openPlanModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> Tambah Program</button>' : ''}
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Periode</th><th class="p-3">Program Kerja</th><th class="p-3">Target Tanggal</th><th class="p-3">Estimasi Anggaran</th><th class="p-3">Status</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3">${badge(r.type)}</td>
+                  <td class="p-3"><b>${esc(r.title)}</b><div class="text-slate-500">${esc(r.description || '')}</div></td>
+                  <td class="p-3">${fmtDate(r.date)}</td>
+                  <td class="p-3 font-bold text-brand-700">${fmtMoney(r.budget)}</td>
+                  <td class="p-3">${badge(r.status)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState()}
+        </div>
+      `;
+    }
+
+    function openPlanModal() {
+      openModal('<i class="fa-solid fa-list-check text-brand-600"></i> Tambah Program Kerja RT', `
+        <form class="space-y-3" onsubmit="savePlan(event)">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Periode</label><select id="plType" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option>Bulanan</option><option>Tahunan</option></select></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Target</label><input id="plDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Program</label><input id="plTitle" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Estimasi Anggaran (Rp)</label><input id="plBudget" type="number" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Deskripsi</label><textarea id="plDesc" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Program</button>
+        </form>
+      `);
+    }
+
+    async function savePlan(e) {
+      e.preventDefault();
+      await call('savePlan', [state.token, { type: $('plType').value, title: $('plTitle').value, date: $('plDate').value, budget: $('plBudget').value, description: $('plDesc').value }]);
+      closeModal();
+      toast('Program kerja disimpan');
+      pagePlans();
+    }
+
+    // =========================================================================
+    // MODUL ADMIN LENGKAP: MANAJEMEN WARGA, ROLE PENGURUS, ASET, KEUANGAN
+    // =========================================================================
+    async function pageUsers() {
+      if (!isAdmin()) return go('dashboard');
+      const rows = await call('listUsers', [state.token, {}], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex flex-wrap gap-2">
+              <button onclick="filterUsers('')" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-bold">Semua (${rows.length})</button>
+              <button onclick="filterUsers('PENDING')" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold">Menunggu ACC</button>
+              <button onclick="filterUsers('APPROVED')" class="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-900 text-xs font-bold">Warga Aktif</button>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="openAdminAddUserModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-user-plus"></i> Tambah Warga Manual
+              </button>
+              <button onclick="exportData('users')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold hover:bg-slate-50 flex items-center gap-1.5">
+                <i class="fa-solid fa-file-csv text-brand-600"></i> Export CSV
+              </button>
+            </div>
+          </div>
+          <div id="usersTable">${renderUsersTable(rows)}</div>
+        </div>
+      `;
+    }
+
+    function openAdminAddUserModal() {
+      openModal('<i class="fa-solid fa-user-plus text-brand-600"></i> Tambah Data Warga RT 01 RW 04', `
+        <form class="space-y-3" onsubmit="submitAdminAddUser(event)">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">NIK</label><input id="admNik" required placeholder="3303xxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">No. KK</label><input id="admKk" placeholder="3303xxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap</label><input id="admName" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">No. WhatsApp</label><input id="admPhone" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Jabatan / Role</label>
+              <select id="admRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="WARGA">WARGA</option>
+                <option value="PENGURUS">PENGURUS RT</option>
+                <option value="ADMIN">ADMIN (KETUA RT)</option>
+              </select>
+            </div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Password Awal</label><input id="admPass" value="123" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Alamat Domisili</label><input id="admAddr" value="RT 01 RW 04 Dusun II, Desa Pegandekan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan & Aktifkan Warga</button>
+        </form>
+      `);
+    }
+
+    async function submitAdminAddUser(e) {
+      e.preventDefault();
+      try {
+        await call('createUserByAdmin', [state.token, {
+          nik: $('admNik').value.trim(),
+          kkNumber: $('admKk').value.trim(),
+          name: $('admName').value.trim(),
+          phone: $('admPhone').value.trim(),
+          role: $('admRole').value,
+          password: $('admPass').value,
+          address: $('admAddr').value.trim()
+        }]);
+        closeModal();
+        toast('Data warga baru berhasil ditambahkan');
+        if (state.page === 'users') pageUsers(); else renderDashboard();
+      } catch (err) {}
+    }
+
+    function renderUsersTable(rows) {
+      if (!rows.length) return emptyState('Tidak ada data warga pada filter ini.');
+      return `<div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+            <tr><th class="p-3">Nama & Role</th><th class="p-3">NIK / KK</th><th class="p-3">Kontak & Alamat</th><th class="p-3">Status</th><th class="p-3">Aksi Admin</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${rows.map(r => `<tr>
+              <td class="p-3">
+                <div class="font-bold text-slate-900">${esc(r.name)}</div>
+                <div class="mt-1">${badge(r.role)}</div>
+              </td>
+              <td class="p-3 font-mono">
+                <div>NIK: ${esc(r.nik)}</div>
+                <div class="text-slate-400 text-[11px]">KK: ${esc(r.kkNumber || '-')}</div>
+              </td>
+              <td class="p-3">
+                <div class="font-semibold">${esc(r.phone)}</div>
+                <div class="text-slate-500">${esc(r.address)}</div>
+              </td>
+              <td class="p-3">${badge(r.status)}</td>
+              <td class="p-3">
+                <div class="flex flex-wrap gap-1.5">
+                  ${r.status === 'PENDING' ? `
+                    <button onclick="approveUserAction('${r.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">ACC</button>
+                    <button onclick="rejectUserAction('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">Tolak</button>
+                  ` : r.id !== state.user.id ? `
+                    ${r.status === 'APPROVED'
+                      ? `<button onclick="toggleUserStatus('${r.id}','SUSPENDED')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold">Nonaktifkan</button>`
+                      : `<button onclick="toggleUserStatus('${r.id}','APPROVED')" class="px-2.5 py-1 rounded-lg bg-brand-600 text-white font-bold">Aktifkan</button>`}
+                    ${isOwner() ? `
+                      <button onclick="toggleUserRole('${r.id}','${r.role === 'PENGURUS' ? 'WARGA' : 'PENGURUS'}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">
+                        ${r.role === 'PENGURUS' ? 'Jadikan Warga' : 'Jadikan Pengurus'}
+                      </button>
+                    ` : ''}
+                  ` : '<span class="text-slate-400">Akun Anda</span>'}
+                </div>
+              </td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+    }
+
+    async function filterUsers(status) {
+      const rows = await call('listUsers', [state.token, status ? { status } : {}], true);
+      $('usersTable').innerHTML = renderUsersTable(rows);
+    }
+
+    async function approveUserAction(id) {
+      await call('approveUser', [state.token, id, 'APPROVE', '']);
+      toast('Akun warga berhasil disetujui (ACC)');
+      if (state.page === 'users') pageUsers(); else renderDashboard();
+    }
+
+    async function rejectUserAction(id) {
+      await call('approveUser', [state.token, id, 'REJECT', 'Data tidak valid']);
+      toast('Pendaftaran akun ditolak');
+      pageUsers();
+    }
+
+    async function toggleUserStatus(id, status) {
+      await call('changeUserStatus', [state.token, id, status]);
+      toast('Status akun diperbarui');
+      pageUsers();
+    }
+
+    async function toggleUserRole(id, role) {
+      await call('changeUserRole', [state.token, id, role]);
+      toast(`Hak akses diubah menjadi ${role}`);
+      pageUsers();
+    }
+
+    async function pageAssets() {
+      const rows = await call('listAssets', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-800">Daftar Inventaris Barang RT 01 RW 04</h3>
+            <button onclick="openAssetModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-plus"></i> Tambah Aset
+            </button>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Nama Aset</th><th class="p-3">Kategori</th><th class="p-3">Total</th><th class="p-3">Tersedia</th><th class="p-3">Kondisi</th><th class="p-3">Lokasi</th>${isAdmin() ? '<th class="p-3">Aksi</th>' : ''}</tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3"><b>${esc(r.name)}</b><div class="text-slate-500">${esc(r.description || '')}</div></td>
+                  <td class="p-3">${esc(r.category)}</td>
+                  <td class="p-3 font-bold">${r.quantity}</td>
+                  <td class="p-3 font-bold text-emerald-700">${r.available}</td>
+                  <td class="p-3">${esc(r.condition)}</td>
+                  <td class="p-3">${esc(r.location)}</td>
+                  ${isAdmin() ? `<td class="p-3"><button onclick="deleteAsset('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold">Hapus</button></td>` : ''}
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openAssetModal() {
+      openModal('<i class="fa-solid fa-boxes-stacked text-brand-600"></i> Tambah Inventaris Aset RT', `
+        <form class="space-y-3" onsubmit="saveAsset(event)">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Barang / Aset</label><input id="asName" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label><input id="asCat" value="Perlengkapan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Jumlah Unit</label><input id="asQty" type="number" min="1" value="1" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Kondisi</label><input id="asCond" value="Baik" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Lokasi Penyimpanan</label><input id="asLoc" value="Gudang Inventaris RT 01" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Deskripsi</label><textarea id="asDesc" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Aset</button>
+        </form>
+      `);
+    }
+
+    async function saveAsset(e) {
+      e.preventDefault();
+      await call('saveAsset', [state.token, { name: $('asName').value, category: $('asCat').value, quantity: Number($('asQty').value), condition: $('asCond').value, location: $('asLoc').value, description: $('asDesc').value }]);
+      closeModal();
+      toast('Aset baru berhasil ditambahkan');
+      pageAssets();
+    }
+
+    async function deleteAsset(id) {
+      await call('deleteAsset', [state.token, id]);
+      toast('Aset dihapus dari daftar');
+      pageAssets();
+    }
+
+    async function pageDues() {
+      const rows = await call('listDues', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-800">Catatan Iuran Bulanan Warga RT 01</h3>
+            ${isAdmin() ? '<button onclick="openDueModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> Catat Pembayaran Iuran</button>' : ''}
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Nama Warga</th><th class="p-3">Periode</th><th class="p-3">Nominal</th><th class="p-3">Status</th><th class="p-3">Tanggal Bayar</th><th class="p-3">Metode</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3 font-bold">${esc(r.name)}</td>
+                  <td class="p-3">${esc(r.month)} ${r.year}</td>
+                  <td class="p-3 font-bold">${fmtMoney(r.amount)}</td>
+                  <td class="p-3">${badge(r.status)}</td>
+                  <td class="p-3">${fmtDate(r.paidAt)}</td>
+                  <td class="p-3">${esc(r.method || '-')}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState()}
+        </div>
+      `;
+    }
+
+    async function openDueModal() {
+      const users = await call('listUsers', [state.token, { status: 'APPROVED' }], true);
+      openModal('<i class="fa-solid fa-receipt text-brand-600"></i> Catat Pembayaran Iuran Warga', `
+        <form class="space-y-3" onsubmit="saveDue(event)">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Pilih Warga</label>
+            <select id="duUser" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+              ${users.map(u => `<option value="${u.id}">${esc(u.name)} (${esc(u.nik)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Bulan</label><select id="duMonth" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">${['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'].map(x => `<option ${x==='Desember'?'selected':''}>${x}</option>`).join('')}</select></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tahun</label><input id="duYear" type="number" value="${new Date().getFullYear()}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Nominal (Rp)</label><input id="duAmount" type="number" value="30000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Status</label><select id="duStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option value="PAID">LUNAS (PAID)</option><option value="UNPAID">BELUM LUNAS</option></select></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Metode Pembayaran</label><input id="duMethod" value="Tunai Bendahara RT" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Catatan Iuran</button>
+        </form>
+      `);
+    }
+
+    async function saveDue(e) {
+      e.preventDefault();
+      await call('saveDue', [state.token, { userId: $('duUser').value, month: $('duMonth').value, year: $('duYear').value, amount: $('duAmount').value, status: $('duStatus').value, method: $('duMethod').value, paidAt: $('duStatus').value === 'PAID' ? new Date().toISOString() : '' }]);
+      closeModal();
+      toast('Iuran warga berhasil dicatat');
+      if (state.page === 'dues') pageDues(); else renderDashboard();
+    }
+
+    async function pageFinance() {
+      const rows = await call('listFinance', [state.token], true);
+      const income = rows.filter(r => String(r.type).toUpperCase() === 'INCOME').reduce((a, r) => a + Number(r.amount || 0), 0);
+      const expense = rows.filter(r => String(r.type).toUpperCase() === 'EXPENSE').reduce((a, r) => a + Number(r.amount || 0), 0);
+
+      $('pageBody').innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+          ${statCard('fa-arrow-trend-up', 'Total Pemasukan', fmtMoney(income), 'Kas Masuk')}
+          ${statCard('fa-arrow-trend-down', 'Total Pengeluaran', fmtMoney(expense), 'Belanja & Sosial')}
+          ${statCard('fa-sack-dollar', 'Saldo Kas RT 01', fmtMoney(income - expense), 'Saldo Bersih')}
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-slate-800">Buku Kas Umum RT 01 RW 04 Pegandekan</h3>
+            ${isAdmin() ? '<button onclick="openFinanceModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> Catat Transaksi</button>' : ''}
+          </div>
+          ${rows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 font-bold text-slate-600 border-b border-slate-200">
+                <tr><th class="p-3">Jenis</th><th class="p-3">Kategori</th><th class="p-3">Uraian Transaksi</th><th class="p-3">Nominal</th><th class="p-3">Tanggal</th><th class="p-3">Metode</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${rows.map(r => `<tr>
+                  <td class="p-3">${badge(r.type)}</td>
+                  <td class="p-3 font-semibold">${esc(r.category)}</td>
+                  <td class="p-3">${esc(r.description)}</td>
+                  <td class="p-3 font-bold ${r.type==='INCOME'?'text-emerald-700':'text-rose-700'}">${fmtMoney(r.amount)}</td>
+                  <td class="p-3">${fmtDate(r.date)}</td>
+                  <td class="p-3">${esc(r.method || '-')}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : emptyState()}
+        </div>
+      `;
+    }
+
+    function openFinanceModal() {
+      openModal('<i class="fa-solid fa-coins text-brand-600"></i> Catat Transaksi Kas RT', `
+        <form class="space-y-3" onsubmit="saveFinance(event)">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Jenis Transaksi</label><select id="fiType" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option value="INCOME">Pemasukan (INCOME)</option><option value="EXPENSE">Pengeluaran (EXPENSE)</option></select></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tanggal</label><input id="fiDate" type="date" required value="${new Date().toISOString().slice(0,10)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label><input id="fiCat" required placeholder="Contoh: Kebersihan / Sosial / Donasi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Uraian Transaksi</label><input id="fiDesc" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Nominal (Rp)</label><input id="fiAmount" type="number" min="0" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Metode</label><input id="fiMethod" value="Tunai" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Transaksi</button>
+        </form>
+      `);
+    }
+
+    async function saveFinance(e) {
+      e.preventDefault();
+      await call('saveFinance', [state.token, { type: $('fiType').value, date: $('fiDate').value, category: $('fiCat').value, description: $('fiDesc').value, amount: $('fiAmount').value, method: $('fiMethod').value }]);
+      closeModal();
+      toast('Transaksi keuangan dicatat');
+      if (state.page === 'finance') pageFinance(); else renderDashboard();
+    }
+
+    async function pageReports() {
+      const modules = [
+        ['users', 'Data Warga RT 01', 'fa-users'],
+        ['letters', 'Surat Pengantar', 'fa-file-signature'],
+        ['finance', 'Kas & Keuangan', 'fa-wallet'],
+        ['dues', 'Iuran Warga', 'fa-receipt'],
+        ['assets', 'Inventaris Aset', 'fa-boxes-stacked'],
+        ['borrowings', 'Peminjaman Aset', 'fa-hand-holding-hand'],
+        ['activities', 'Jadwal Kegiatan', 'fa-calendar-days'],
+        ['ronda', 'Jadwal Ronda', 'fa-shield-halved'],
+        ['announcements', 'Pengumuman', 'fa-bullhorn']
+      ];
+      $('pageBody').innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          ${modules.map(([key, label, icon]) => `
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between gap-4">
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                  <i class="fa-solid ${icon}"></i>
+                </div>
+                <div>
+                  <h4 class="font-extrabold text-slate-800 text-sm">${label}</h4>
+                  <p class="text-xs text-slate-500 mt-1">Unduh rekaman ${label.toLowerCase()} RT 01 RW 04 dalam format CSV.</p>
+                </div>
+              </div>
+              <button onclick="exportData('${key}')" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-brand-600 hover:text-white text-slate-800 font-bold text-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-download"></i> Download CSV
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    async function exportData(mod) {
+      try {
+        const x = await call('exportModule', [state.token, mod]);
+        const a = document.createElement('a');
+        a.href = x.url;
+        a.download = x.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        toast('File berhasil diunduh: ' + x.name);
+      } catch (err) {}
+    }
+
+    async function pageSettings() {
+      if (!isOwner()) { $('pageBody').innerHTML = emptyState('Hanya Ketua RT (ADMIN) yang dapat mengakses pengaturan.'); return; }
+      const s = await call('getSettings', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs max-w-2xl">
+          <h3 class="font-extrabold text-slate-800 mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-brand-600"></i> Pengaturan Wilayah RT 01 RW 04 Dusun II
+          </h3>
+          <form class="space-y-3" onsubmit="saveSettings(event)">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Portal</label><input id="setAppName" value="${esc(s.appName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">RT / RW / Dusun</label><input id="setRT" value="${esc(s.rt || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            </div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Desa / Kecamatan / Kabupaten</label><input id="setVillage" value="${esc(s.village || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Nama Ketua RT</label><input id="setChair" value="${esc(s.chairmanName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">WhatsApp Ketua RT</label><input id="setPhone" value="${esc(s.chairmanPhone || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Sekretaris RT</label><input id="setSec" value="${esc(s.secretaryName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Bendahara RT</label><input id="setTreas" value="${esc(s.treasurerName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Koord. Keamanan</label><input id="setSecurity" value="${esc(s.securityHead || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Ketua RW 04</label><input id="setRwHead" value="${esc(s.rwHeadName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Kepala Dusun II</label><input id="setKadus" value="${esc(s.kadusName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Anggota BPD</label><input id="setBpd" value="${esc(s.bpdName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Perangkat Desa</label><input id="setPerangkat" value="${esc(s.perangkatName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Kelompok Tani</label><input id="setPoktan" value="${esc(s.poktanName || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            </div>
+
+            <!-- Konfigurasi Integrasi Cloudinary API -->
+            <div class="p-4 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-3">
+              <div class="text-xs font-extrabold text-sky-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-cloud text-sky-600"></i> Integrasi Cloudinary API (CDN Foto WebP & Video Cepat)
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Cloudinary Cloud Name</label>
+                  <input id="setCloudName" value="${esc(s.cloudinaryCloudName || '')}" placeholder="contoh: dxyz123abc" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Unsigned Upload Preset</label>
+                  <input id="setCloudPreset" value="${esc(s.cloudinaryUploadPreset || '')}" placeholder="contoh: rt01_preset" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500">Isi Cloud Name & Unsigned Upload Preset dari dashboard Cloudinary Anda untuk mengaktifkan unggah foto & video langsung ke server CDN Cloudinary.</p>
+            </div>
+
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Pesan Respon Darurat SOS</label><textarea id="setEmergency" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">${esc(s.emergencyMessage || '')}</textarea></div>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-600 text-white font-bold text-xs">Simpan Pengaturan</button>
+          </form>
+        </div>
+      `;
+    }
+
+    async function saveSettings(e) {
+      e.preventDefault();
+      await call('saveSettings', [state.token, {
+        appName: $('setAppName').value,
+        rt: $('setRT').value,
+        village: $('setVillage').value,
+        chairmanName: $('setChair').value,
+        chairmanPhone: $('setPhone').value,
+        secretaryName: $('setSec').value,
+        treasurerName: $('setTreas').value,
+        securityHead: $('setSecurity').value,
+        rwHeadName: $('setRwHead').value,
+        kadusName: $('setKadus').value,
+        bpdName: $('setBpd').value,
+        perangkatName: $('setPerangkat').value,
+        poktanName: $('setPoktan').value,
+        cloudinaryCloudName: $('setCloudName').value.trim(),
+        cloudinaryUploadPreset: $('setCloudPreset').value.trim(),
+        emergencyMessage: $('setEmergency').value
+      }]);
+      toast('Pengaturan wilayah & Cloudinary berhasil disimpan');
+    }
+
+    async function pageNotifications() {
+      const rows = await call('getNotifications', [state.token], true);
+      $('pageBody').innerHTML = `
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2.5">
+          ${rows.length ? rows.map(n => `
+            <div onclick="readNotification('${n.id}')" class="p-4 rounded-xl border cursor-pointer transition ${String(n.read) !== 'TRUE' ? 'bg-brand-50/70 border-brand-200' : 'bg-white border-slate-100'}">
+              <div class="flex justify-between items-center">
+                <h4 class="font-bold text-sm text-slate-900">${esc(n.title)}</h4>
+                <span class="text-xs text-slate-400">${fmtDate(n.createdAt)}</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">${esc(n.message)}</p>
+            </div>
+          `).join('') : emptyState('Tidak ada notifikasi.')}
+        </div>
+      `;
+    }
+
+    async function readNotification(id) {
+      await call('markNotificationRead', [state.token, id], true);
+      pageNotifications();
+    }
+
+    async function doLogout() {
+      await call('logout', [state.token], true).catch(() => {});
+      clearSession();
+      state.publicData = await call('getPublicData', [], true);
+      renderPublic();
+      toast('Anda telah keluar dari sistem');
+    }
+
+    window.addEventListener('load', boot);
+  </script>
+</body>
+</html>
