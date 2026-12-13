@@ -991,6 +991,10 @@ function uploadDocument(token, data) {
     const parts = data.data.split('base64,');
     const contentType = data.mimeType || 'application/octet-stream';
     const bytes = Utilities.base64Decode(parts[1]);
+    if (contentType === 'application/pdf') {
+      const header = Utilities.newBlob(bytes).getDataAsString().slice(0, 5);
+      if (header !== '%PDF-') throw new Error('File yang dikirim bukan PDF yang valid. Dokumen tidak disimpan ke Google Drive.');
+    }
     const blob = Utilities.newBlob(bytes, contentType, u.name + '_' + data.type + '_' + data.name);
     const folder = getOrCreateDriveFolder();
     const file = folder.createFile(blob);
