@@ -869,7 +869,7 @@ function handleSOS(token, id, status, note) {
 function listDocuments(token) {
   const u = requireAuth(token);
   const rows = readAll('Documents').reverse();
-  return ['SUPER_ADMIN','ADMIN','BENDAHARA_RT','KETUA_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(d) { return d.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(d) { return d.userId === u.id; });
 }
 
 function uploadDocument(token, data) {
@@ -1039,7 +1039,7 @@ function changeUserRole(token, id, role) {
 function listDues(token) {
   const u = requireAuth(token);
   const rows = readAll('Dues').reverse();
-  return ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(d) { return d.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(d) { return d.userId === u.id; });
 }
 
 function saveDue(token, data) {
