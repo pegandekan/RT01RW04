@@ -418,7 +418,7 @@
     const isAdmin = () => ['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].includes(currentRole());
     const canEditFinance = () => ['SUPER_ADMIN','ADMIN','BENDAHARA_RT'].includes(currentRole());
     const canOpenPage = (page) => {
-      const access = { users:['SUPER_ADMIN','ADMIN','KETUA_RT'], assets:['SUPER_ADMIN','ADMIN','KETUA_RT'], dues:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], finance:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], reports:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'], settings:['SUPER_ADMIN','ADMIN'], announcements:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], activities:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], gallery:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], letters:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], documents:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], feedback:['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT'], sos:['SUPER_ADMIN','ADMIN','KETUA_RT'], ronda:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], plans:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], officials:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'] };
+      const access = { users:['SUPER_ADMIN','ADMIN','KETUA_RT'], assets:['SUPER_ADMIN','ADMIN','KETUA_RT'], dues:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], finance:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], reports:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'], settings:['SUPER_ADMIN','ADMIN'] };
       return !access[page] || access[page].includes(currentRole());
     };
 
@@ -3167,7 +3167,7 @@
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 space-y-4">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <p class="text-xs text-slate-500">Verifikasi (ACC) pendaftar baru dan kelola data warga RT 01 RW 04.</p>
-            <button onclick="openCreateUserModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-user-plus mr-1"></i> Tambah Warga Manual</button>
+            ${['SUPER_ADMIN','ADMIN'].includes(currentRole()) ? '<button onclick="openCreateUserModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-user-plus mr-1"></i> Tambah Warga Manual</button>' : ''}
           </div>
           <div class="overflow-x-auto"><table class="w-full text-left text-xs">
             <thead class="bg-slate-50 text-slate-600 border-b"><tr><th class="p-3">Nama Warga</th><th class="p-3">NIK / KK</th><th class="p-3">Kontak & Email</th><th class="p-3">Role</th><th class="p-3">Status</th><th class="p-3">Aksi</th></tr></thead>
