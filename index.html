@@ -425,6 +425,8 @@
     const canHandleSOS = () => ['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole());
     const canManageContent = () => ['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'].includes(currentRole());
     const canManageRondaPlans = () => ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].includes(currentRole());
+    const canReviewBorrowings = () => ['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole());
+    const canManageAssets = () => ['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole());
     const canOpenPage = (page) => {
       const access = { users:['SUPER_ADMIN','ADMIN','KETUA_RT'], assets:['SUPER_ADMIN','ADMIN','KETUA_RT'], dues:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], finance:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], reports:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'], settings:['SUPER_ADMIN','ADMIN'] };
       return !access[page] || access[page].includes(currentRole());
@@ -2339,7 +2341,7 @@
             ${rows.map(o => `
               <div class="flex flex-col">
                 ${renderOfficialCardHtml(o)}
-                ${isAdmin() ? `
+                ${canManageOfficials() ? `
                   <div class="mt-2 flex gap-2">
                     <button onclick="openOfficialModal('${o.id}')" class="flex-1 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-brand-400 text-slate-700 font-bold text-xs"><i class="fa-solid fa-pen-to-square mr-1 text-brand-600"></i> Edit / Foto</button>
                     <button onclick="deleteOfficialAction('${o.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold text-xs transition"><i class="fa-solid fa-trash"></i></button>
@@ -2522,7 +2524,7 @@
               <td class="p-3 whitespace-nowrap">${fmtDate(r.startDate)} – ${fmtDate(r.endDate)}</td>
               <td class="p-3">${badge(r.status)}</td>
               <td class="p-3 text-right space-x-1 whitespace-nowrap">
-                ${isAdmin() ? `
+                ${canReviewBorrowings() ? `
                   <button onclick="previewBorrowingPdfById('${r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold transition"><i class="fa-solid fa-file-pdf mr-1"></i> Surat PDF</button>
                   ${r.status === 'PENDING' ? `<button onclick="reviewBorrowAction('${r.id}','APPROVED')" class="px-2 py-1 rounded bg-emerald-600 text-white font-bold">ACC</button><button onclick="reviewBorrowAction('${r.id}','REJECTED')" class="px-2 py-1 rounded bg-rose-600 text-white font-bold">Tolak</button>` : ''}
                   ${r.status === 'APPROVED' ? `<button onclick="returnBorrowAction('${r.id}')" class="px-2 py-1 rounded bg-sky-600 text-white font-bold">Kembali</button>` : ''}
@@ -2584,7 +2586,7 @@
             <div><label class="block text-xs font-bold mb-1">Tanggal Kembali *</label><input id="bEnd" type="date" value="${today}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
           </div>
           <div><label class="block text-xs font-bold mb-1">Keperluan Peminjaman *</label><textarea id="bPurpose" required rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea></div>
-          ${isAdmin() ? `
+          ${canReviewBorrowings() ? `
             <label class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer">
               <input type="checkbox" id="bDirectApprove" checked> Langsung ACC & Terbitkan Surat Berita Acara (TTD Ketua RT & Bendahara)
             </label>
@@ -2610,7 +2612,7 @@
       }]);
       closeModal();
       await pageBorrowings();
-      if (isAdmin()) {
+      if (canReviewBorrowings()) {
         toast('Peminjaman dicatat! Membuka surat PDF...');
         previewBorrowingPdfById(created.id);
       } else {
