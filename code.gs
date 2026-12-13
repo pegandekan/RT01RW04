@@ -1329,7 +1329,7 @@ function attachReportPdf(token, id, dataUrl) {
   const report = readAll('Reports').find(function(r) { return String(r.id) === String(id); });
   if (!report) throw new Error('Laporan tidak ditemukan.');
   if (String(report.status) !== 'APPROVED_WAITING_PDF') throw new Error('PDF hanya dapat diarsipkan setelah persetujuan Ketua RT.');
-  if (!/^data:application\\/pdf;base64,/.test(String(dataUrl || ''))) throw new Error('Berkas harus berupa PDF yang valid.');
+  if (!/^data:application\/pdf;base64,/.test(String(dataUrl || ''))) throw new Error('Berkas harus berupa PDF yang valid.');
   const snapshot = JSON.parse(report.snapshot || '{}');
   const fileName = 'Laporan_RT01_' + report.type + '_' + report.period + '_' + report.id + '.pdf';
   const url = saveBase64ToDrive(dataUrl, fileName, 'application/pdf');
