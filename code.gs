@@ -1095,3 +1095,6 @@ function markNotificationRead(token, id) {
 function logout() {
   return true;
 }
+function aktivasiSuperAdminPertama() {
+  return setSuperAdminUtama('3303011406800001');
+}
