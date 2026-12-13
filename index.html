@@ -2677,10 +2677,17 @@
 
     async function submitReviewLetter(e, id) {
       e.preventDefault();
-      await call('reviewLetter', [state.token, id, 'SIGN', '', $('rlNote').value]);
+      const result = await call('reviewLetter', [state.token, id, 'SIGN', '', $('rlNote').value]);
       closeModal();
-      toast('Tanda tangan elektronik berhasil dicatat. Surat diteruskan ke tahap berikutnya.');
       state.cache.letters = null;
+      if (result && result.status === 'APPROVED') {
+        const latest = await call('listLetters', [state.token], true);
+        const signedLetter = (latest || []).find(x => String(x.id) === String(id));
+        if (signedLetter) await saveGeneratedLetterToDrive(signedLetter);
+        toast('Surat telah disetujui Ketua RT. PDF final bertanda tangan disimpan ke Google Drive.');
+      } else {
+        toast('Tanda tangan elektronik berhasil dicatat. Surat diteruskan ke tahap berikutnya.');
+      }
       await pageLetters();
     }
 
