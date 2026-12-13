@@ -624,7 +624,7 @@ function getSession(token) {
 
 function getDashboard(token) {
   const u = requireAuth(token);
-  const admin = ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1;
+  const admin = ['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN','PENGURUS'].indexOf(String(u.role || '').toUpperCase()) !== -1;
   const users = readAll('Users');
   const borrowings = readAll('Borrowings').reverse();
   const letters = readAll('Letters').reverse();
@@ -707,7 +707,7 @@ function deleteAsset(token, id) {
 function listBorrowings(token) {
   const u = requireAuth(token);
   const rows = readAll('Borrowings').reverse();
-  return ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1 ? rows : rows.filter(function(b) { return b.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','KETUA_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(b) { return b.userId === u.id; });
 }
 
 function borrowAsset(token, data) {
@@ -776,7 +776,7 @@ function returnBorrowing(token, id) {
 function listLetters(token) {
   const u = requireAuth(token);
   const rows = readAll('Letters').reverse();
-  return ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1 ? rows : rows.filter(function(l) { return l.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(l) { return l.userId === u.id; });
 }
 
 function submitLetter(token, data) {
@@ -820,7 +820,7 @@ function reviewLetter(token, id, status, letterNumber, note) {
 function listFeedback(token) {
   const u = requireAuth(token);
   const rows = readAll('Feedback').reverse();
-  return ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1 ? rows : rows.filter(function(f) { return f.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(f) { return f.userId === u.id; });
 }
 
 function submitFeedback(token, data) {
@@ -1039,7 +1039,7 @@ function changeUserRole(token, id, role) {
 function listDues(token) {
   const u = requireAuth(token);
   const rows = readAll('Dues').reverse();
-  return ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1 ? rows : rows.filter(function(d) { return d.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(d) { return d.userId === u.id; });
 }
 
 function saveDue(token, data) {
