@@ -416,6 +416,7 @@
     const currentRole = () => String(state.user?.role || 'WARGA').toUpperCase() === 'PENGURUS' ? 'ADMIN' : String(state.user?.role || 'WARGA').toUpperCase();
     const isSuperAdmin = () => currentRole() === 'SUPER_ADMIN';
     const isAdmin = () => ['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].includes(currentRole());
+    const canEditFinance = () => ['SUPER_ADMIN','ADMIN','BENDAHARA_RT'].includes(currentRole());
     const canOpenPage = (page) => {
       const access = { users:['SUPER_ADMIN','ADMIN','KETUA_RT'], assets:['SUPER_ADMIN','ADMIN','KETUA_RT'], dues:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], finance:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], reports:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'], settings:['SUPER_ADMIN','ADMIN'], announcements:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], activities:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], gallery:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], letters:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], documents:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], feedback:['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT'], sos:['SUPER_ADMIN','ADMIN','KETUA_RT'], ronda:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], plans:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], officials:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'] };
       return !access[page] || access[page].includes(currentRole());
@@ -2099,7 +2100,7 @@
         { id: 'ronda', icon: 'fa-shield-halved', label: 'Jadwal Ronda' },
         { id: 'plans', icon: 'fa-list-check', label: 'Program Kerja RT' },
         { id: 'profile', icon: 'fa-user-gear', label: 'Profil Saya' }
-      ];
+      ].filter(item => canOpenPage(item.id));
 
       const roleMenus = [
         { id: 'users', icon: 'fa-users-gear', label: 'Data & ACC Warga' },
@@ -3295,7 +3296,7 @@
             <p class="text-xs text-slate-500">Pencatatan iuran bulanan warga dilengkapi Struk Barcode Terverifikasi & Surat Rekapitulasi Berkopsurat.</p>
             <div class="flex flex-wrap gap-2">
               <button onclick="previewDuesRecapPdf()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Surat Rekap Iuran PDF</button>
-              <button onclick="openDueModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-plus mr-1"></i> Catat Iuran</button>
+              ${canEditFinance() ? '<button onclick="openDueModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-plus mr-1"></i> Catat Iuran</button>' : ''}
             </div>
           </div>
           <div class="overflow-x-auto"><table class="w-full text-left text-xs">
@@ -3359,7 +3360,7 @@
               <h3 class="font-bold text-sm">Mutasi Buku Kas RT 01</h3>
               <div class="flex flex-wrap gap-2">
                 <button onclick="previewFinanceReportPdf()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Surat Laporan Keuangan PDF</button>
-                <button onclick="openFinanceModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-plus mr-1"></i> Catat Transaksi</button>
+                ${canEditFinance() ? '<button onclick="openFinanceModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-plus mr-1"></i> Catat Transaksi</button>' : ''}
               </div>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left text-xs">
