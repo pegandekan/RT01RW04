@@ -728,7 +728,7 @@ function borrowAsset(token, data) {
 
   const allBorrowings = readAll('Borrowings');
   const autoNo = String(allBorrowings.length + 1).padStart(3, '0') + '/BA-INV/RT01-RW04/PGD/' + new Date().getFullYear();
-  const isAdminDirect = u && ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1 && data.directApprove;
+  const isAdminDirect = u && ['SUPER_ADMIN','ADMIN','KETUA_RT','PENGURUS'].indexOf(String(u.role || '').toUpperCase()) !== -1 && data.directApprove;
 
   if (isAdminDirect) {
     updateById('Assets', asset.id, { available: Math.max(0, Number(asset.available) - Number(data.quantity)) });
@@ -789,7 +789,7 @@ function submitLetter(token, data) {
   const existing = readAll('Letters');
   const romawi = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][new Date().getMonth()];
   const autoNo = data.letterNumber || (String(existing.length + 1).padStart(3, '0') + '/RT01-RW04/PGD/' + romawi + '/' + new Date().getFullYear());
-  const isApproved = Boolean(data.directApprove) && ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1;
+  const isApproved = Boolean(data.directApprove) && ['SUPER_ADMIN','ADMIN','KETUA_RT','PENGURUS'].indexOf(String(u.role || '').toUpperCase()) !== -1;
 
   return appendObj('Letters', {
     id: 'l' + Date.now(),
