@@ -1936,7 +1936,7 @@
           reader.onerror = () => reject(new Error('Gagal membaca hasil PDF dari generator.'));
           reader.readAsDataURL(pdfBlob);
         });
-        if (!/^data:application\\/pdf(?:;[^,]*)?;base64,/i.test(base64Data || '')) {
+        if (!/^data:application[.]pdf(?:;[^,]*)?;base64,/i.test(base64Data || '')) {
           throw new Error('Hasil generator bukan berkas PDF. Arsip tidak dikirim.');
         }
         const upRes = await call('uploadDocument', [state.token, {
