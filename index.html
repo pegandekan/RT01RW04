@@ -3679,9 +3679,14 @@
     async function signReport(id) {
       if (!confirm('Tanda tangani dan teruskan laporan ke tahap pengesahan berikutnya?')) return;
       try {
-        await call('reviewReport', [state.token, id, 'SIGN', ''], true);
-        toast('Pengesahan berhasil dicatat.');
-        pageReports();
+        const result = await call('reviewReport', [state.token, id, 'SIGN', ''], true);
+        if (result && result.status === 'APPROVED_WAITING_PDF') {
+          toast('Pengesahan Ketua RT berhasil. PDF sedang dibuat dan diterbitkan otomatis...');
+          await archiveReportPdf(id);
+        } else {
+          toast('Pengesahan berhasil dicatat. Laporan diteruskan ke tahap berikutnya.');
+          await pageReports();
+        }
       } catch (err) { toast(err.message || 'Pengesahan gagal.', true); }
     }
 
