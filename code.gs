@@ -395,15 +395,25 @@ function getPublicData() {
   };
 }
 
-function listOfficials() {
+function listOfficials(token) {
+  requireAdmin(token);
   return readAll('Officials').sort(function(a, b) { return Number(a.order || 99) - Number(b.order || 99); });
 }
 
 function saveOfficial(token, data) {
   requireAdmin(token);
-  let photoUrl = data.photoUrl || '';
+  if (!data || typeof data !== 'object') throw new Error('Data pengurus tidak valid.');
+  let photoUrl = String(data.photoUrl || '').trim();
   if (photoUrl.indexOf('base64,') !== -1) {
-    photoUrl = saveBase64ToDrive(photoUrl, 'Pengurus_' + String(data.name || 'RT01').replace(/\s+/g, '_') + '.webp', 'image/webp');
+    if (!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(photoUrl)) {
+      throw new Error('Foto harus berupa gambar WebP hasil kompresi.');
+    }
+    if (photoUrl.length > 4 * 1024 * 1024) {
+      throw new Error('Ukuran foto terlalu besar. Silakan unggah foto yang lebih kecil.');
+    }
+    photoUrl = saveBase64ToDrive(photoUrl, 'Pengurus_' + String(data.name || 'RT01').replace(/[^a-zA-Z0-9_-]+/g, '_') + '.webp', 'image/webp');
+  } else if (photoUrl && !/^https:\/\//i.test(photoUrl)) {
+    throw new Error('Tautan foto harus menggunakan HTTPS.');
   }
   const payload = Object.assign({}, data, { photoUrl: photoUrl });
   if (data.id) {
@@ -431,55 +441,103 @@ function login(payload) {
   return { token: u.id, user: safeUser };
 }
 
+function getConfiguredGoogleClientId() {
+  const settings = getSettingsMap();
+  const clientId = String(settings.googleClientId || '').trim();
+  if (!clientId) throw new Error('Google Client ID belum dikonfigurasi pada Pengaturan.');
+  return clientId;
+}
+
+function verifyGoogleIdToken(idToken) {
+  if (!idToken || typeof idToken !== 'string' || idToken.length > 10000) {
+    throw new Error('Token Google tidak valid. Silakan masuk ulang.');
+  }
+  const url = 'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken);
+  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (response.getResponseCode() !== 200) {
+    throw new Error('Verifikasi Google gagal. Silakan coba masuk kembali.');
+  }
+  let claims;
+  try {
+    claims = JSON.parse(response.getContentText());
+  } catch (err) {
+    throw new Error('Respons verifikasi Google tidak dapat dibaca.');
+  }
+  const expectedClientId = getConfiguredGoogleClientId();
+  const issuer = String(claims.iss || '');
+  const email = String(claims.email || '').trim().toLowerCase();
+  const verified = claims.email_verified === true || String(claims.email_verified).toLowerCase() === 'true';
+  if (String(claims.aud || '') !== expectedClientId ||
+      (issuer !== 'accounts.google.com' && issuer !== 'https://accounts.google.com') ||
+      Number(claims.exp || 0) <= Math.floor(Date.now() / 1000) ||
+      !verified || !email || !claims.sub) {
+    throw new Error('Identitas Google tidak valid atau email belum terverifikasi.');
+  }
+  return {
+    email: email,
+    name: String(claims.name || claims.given_name || '').trim(),
+    subject: String(claims.sub)
+  };
+}
+
 function googleAuth(payload) {
-  const email = String(payload.email || '').trim().toLowerCase();
-  if (!email) throw new Error('Email Google tidak terbaca.');
+  const identity = verifyGoogleIdToken(payload && payload.credential);
   const users = readAll('Users');
-  const u = users.find(function(x) { return String(x.email || '').trim().toLowerCase() === email; });
+  const u = users.find(function(x) { return String(x.email || '').trim().toLowerCase() === identity.email; });
 
   if (!u) {
     return {
       isNewUser: true,
-      profile: {
-        email: email,
-        name: payload.name || ''
-      }
+      profile: { email: identity.email, name: identity.name }
     };
   }
-
   if (u.status === 'PENDING') {
     throw new Error('Data warga untuk email Google ini sudah terkirim dan sedang menunggu ACC Ketua RT 01.');
   }
-  if (u.status === 'SUSPENDED') {
-    throw new Error('Akun Anda dinonaktifkan. Hubungi pengurus RT 01.');
+  if (u.status === 'SUSPENDED' || u.status === 'REJECTED') {
+    throw new Error('Akun Anda tidak aktif. Hubungi pengurus RT 01.');
   }
-
   const safeUser = Object.assign({}, u);
   delete safeUser.password;
   return { isNewUser: false, token: u.id, user: safeUser };
 }
 
 function registerCitizen(payload) {
+  if (!payload || typeof payload !== 'object') throw new Error('Data pendaftaran tidak valid.');
   const users = readAll('Users');
-  if (users.some(function(u) { return String(u.nik) === String(payload.nik); })) {
+  const nik = String(payload.nik || '').trim();
+  if (!/^\d{16}$/.test(nik)) throw new Error('NIK harus terdiri dari 16 digit angka.');
+  let email = String(payload.email || '').trim().toLowerCase();
+  if (payload.googleCredential) {
+    const identity = verifyGoogleIdToken(payload.googleCredential);
+    if (email && email !== identity.email) {
+      throw new Error('Email pendaftaran tidak sama dengan akun Google yang diverifikasi.');
+    }
+    email = identity.email;
+  }
+  if (users.some(function(u) { return String(u.nik) === nik; })) {
     throw new Error('NIK sudah terdaftar di sistem.');
   }
-  if (payload.email && users.some(function(u) { return String(u.email || '').toLowerCase() === String(payload.email).toLowerCase(); })) {
-    throw new Error('Email Google ini sudah terdaftar. Silakan langsung login.');
+  if (email && users.some(function(u) { return String(u.email || '').trim().toLowerCase() === email; })) {
+    throw new Error('Email ini sudah terdaftar. Silakan langsung login.');
+  }
+  if (!String(payload.name || '').trim() || !String(payload.phone || '').trim() ||
+      !String(payload.address || '').trim() || !String(payload.password || '')) {
+    throw new Error('Nama, nomor HP, alamat, dan password wajib diisi.');
   }
   const now = new Date().toISOString();
   appendObj('Users', {
     id: 'u' + Date.now(),
-    nik: payload.nik,
-    password: payload.password || ('G-' + Date.now()),
-    name: payload.name,
+    nik: nik,
+    password: String(payload.password),
+    name: String(payload.name).trim(),
     birthPlaceDate: payload.birthPlaceDate || '',
     gender: payload.gender || 'Laki-laki',
     religion: payload.religion || 'Islam',
     job: payload.job || '',
-    phone: payload.phone,
-    email: payload.email || '',
-    address: payload.address,
+    phone: String(payload.phone).trim(),
+    email: email,
+    address: String(payload.address).trim(),
     kkNumber: payload.kkNumber || '',
     houseBlock: payload.houseBlock || '',
     role: 'WARGA',
