@@ -43,7 +43,7 @@
   <script>
     function buildSignatureBlockHtml(s = {}, dateStr = null, docMeta = null) {
       const tgl = dateStr || new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      const ketua = s.chairmanName || 'Bpk Imam Abdillah';
+      const ketua = s.chairmanName || 'Imam Abdillah';
       const nomor = docMeta?.nomor || 'DOC-RT01-RW04-' + Date.now().toString().slice(-6);
       const jenis = docMeta?.jenis || 'Dokumen Resmi RT 01 RW 04';
       const verifyPayload = `SAH|RT01/RW04 Dusun II Pegandekan|No:${nomor}|Perihal:${jenis}|Ketua:${ketua}|Tgl:${tgl}`;
@@ -431,10 +431,10 @@
             dusun: 'Dusun II',
             village: 'Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga',
             postalCode: '53381',
-            chairmanName: 'Bpk Imam Abdillah',
+            chairmanName: 'Imam Abdillah',
             chairmanPhone: '081327456890',
             secretaryName: 'Mutirah',
-            treasurerName: 'Ibu Narsiti',
+            treasurerName: 'Narsiti',
             rwHeadName: 'Bpk. Tohirin',
             kadusName: 'Bpk. Sigit Prosetyo',
             bpdName: 'Suwandi',
@@ -444,12 +444,12 @@
             cloudinaryCloudName: '',
             cloudinaryUploadPreset: '',
             googleClientId: '579943477540-nr8fb4pc761pl82htc2fvq33nb6c4nj0.apps.googleusercontent.com',
-            emergencyMessage: 'Harap tetap tenang. Ketua RT 01 (Bpk Imam Abdillah) & tim keamanan Dusun II Desa Pegandekan segera menuju lokasi.'
+            emergencyMessage: 'Harap tetap tenang. Ketua RT 01 (Imam Abdillah) & tim keamanan Dusun II Desa Pegandekan segera menuju lokasi.'
           },
           officials: [
-            { id: 'off1', order: 1, group: 'Inti RT', roleTitle: 'Ketua RT 01', name: 'Bpk Imam Abdillah', phone: '081327456890', period: '2024 – 2029', bio: 'Koordinator utama pemerintahan lingkungan RT 01 RW 04 Dusun II & pelayanan administrasi warga.', photoUrl: 'https://placehold.co/400x400/087b5a/ffffff?text=Imam+Abdillah' },
+            { id: 'off1', order: 1, group: 'Inti RT', roleTitle: 'Ketua RT 01', name: 'Imam Abdillah', phone: '081327456890', period: '2024 – 2029', bio: 'Koordinator utama pemerintahan lingkungan RT 01 RW 04 Dusun II & pelayanan administrasi warga.', photoUrl: 'https://placehold.co/400x400/087b5a/ffffff?text=Imam+Abdillah' },
             { id: 'off2', order: 2, group: 'Inti RT', roleTitle: 'Sekretaris RT 01', name: 'Mutirah', phone: '081229988776', period: '2024 – 2029', bio: 'Pengelolaan administrasi surat menyurat, notulensi rapat selapanan, dan arsip data warga.', photoUrl: 'https://placehold.co/400x400/0d9b70/ffffff?text=Mutirah' },
-            { id: 'off3', order: 3, group: 'Inti RT', roleTitle: 'Bendahara RT 01', name: 'Ibu Narsiti', phone: '081228877665', period: '2024 – 2029', bio: 'Pengelolaan keuangan kas RT, pencatatan iuran bulanan, dan pelaporan transparansi anggaran.', photoUrl: 'https://placehold.co/400x400/064e3b/ffffff?text=Ibu+Narsiti' },
+            { id: 'off3', order: 3, group: 'Inti RT', roleTitle: 'Bendahara RT 01', name: 'Narsiti', phone: '081228877665', period: '2024 – 2029', bio: 'Pengelolaan keuangan kas RT, pencatatan iuran bulanan, dan pelaporan transparansi anggaran.', photoUrl: 'https://placehold.co/400x400/064e3b/ffffff?text=Ibu+Narsiti' },
             { id: 'off4', order: 4, group: 'Wilayah & Desa', roleTitle: 'Ketua RW 04', name: 'Bpk. Tohirin', phone: '081327001122', period: '2024 – 2029', bio: 'Koordinasi antar RT di lingkungan RW 04 Dusun II Desa Pegandekan.', photoUrl: 'https://placehold.co/400x400/1e3a8a/ffffff?text=Bpk+Tohirin' },
             { id: 'off5', order: 5, group: 'Wilayah & Desa', roleTitle: 'Kepala Dusun II', name: 'Bpk. Sigit Prosetyo', phone: '081327003344', period: 'Aktif', bio: 'Pimpinan kewilayahan Dusun II Pemerintah Desa Pegandekan, Kecamatan Kemangkon.', photoUrl: 'https://placehold.co/400x400/1d4ed8/ffffff?text=Sigit+Prosetyo' },
             { id: 'off6', order: 6, group: 'Wilayah & Desa', roleTitle: 'Perangkat Desa', name: 'Hadimin', phone: '081327005566', period: 'Aktif', bio: 'Pelayanan administrasi pemerintahan desa dan fasilitasi program pembangunan wilayah.', photoUrl: 'https://placehold.co/400x400/0369a1/ffffff?text=Hadimin' },
@@ -458,22 +458,22 @@
             { id: 'off9', order: 9, group: 'Inti RT', roleTitle: 'Koord. Keamanan & Ronda', name: 'Bapak Supriyanto', phone: '081327112233', period: '2024 – 2029', bio: 'Koordinator jadwal ronda siskamling dan keamanan lingkungan RT 01.', photoUrl: 'https://placehold.co/400x400/334155/ffffff?text=Bpk+Supriyanto' }
           ],
           users: [
-            { id: 'u1', nik: 'admin', password: '123', name: 'Bpk Imam Abdillah', birthPlaceDate: 'Purbalingga, 12 Mei 1978', gender: 'Laki-laki', religion: 'Islam', job: 'Wiraswasta / Ketua RT 01', phone: '081327456890', email: 'ketuart01@pegandekan.desa.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga', kkNumber: '3303010101800001', houseBlock: 'Blok A No. 01', role: 'ADMIN', status: 'APPROVED', createdAt: '2026-01-01' },
+            { id: 'u1', nik: 'admin', password: '123', name: 'Imam Abdillah', birthPlaceDate: 'Purbalingga, 12 Mei 1978', gender: 'Laki-laki', religion: 'Islam', job: 'Wiraswasta / Ketua RT 01', phone: '081327456890', email: 'ketuart01@pegandekan.desa.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga', kkNumber: '3303010101800001', houseBlock: 'Blok A No. 01', role: 'ADMIN', status: 'APPROVED', createdAt: '2026-01-01' },
             { id: 'u2', nik: '3303010101850001', password: '123', name: 'Budi Santoso', birthPlaceDate: 'Purbalingga, 14 Agustus 1985', gender: 'Laki-laki', religion: 'Islam', job: 'Karyawan Swasta', phone: '085611112222', email: 'budi@warga.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga', kkNumber: '3303010101850001', houseBlock: 'Blok A No. 12', role: 'WARGA', status: 'APPROVED', createdAt: '2026-01-10' },
             { id: 'u3', nik: '3303010505900002', password: '123', name: 'Siti Aminah', birthPlaceDate: 'Purbalingga, 05 Mei 1990', gender: 'Perempuan', religion: 'Islam', job: 'Ibu Rumah Tangga', phone: '085733334444', email: 'siti@warga.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga', kkNumber: '3303010505900002', houseBlock: 'Blok B No. 04', role: 'WARGA', status: 'PENDING', createdAt: today },
             { id: 'u4', nik: '3303011208780003', password: '123', name: 'Mutirah (Sekretaris)', birthPlaceDate: 'Purbalingga, 12 Agustus 1978', gender: 'Perempuan', religion: 'Islam', job: 'Perangkat / Sekretaris RT', phone: '081229988776', email: 'sekretaris@pegandekan.desa.id', address: 'RT 01 RW 04 Dusun II, Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga', kkNumber: '3303011208780003', houseBlock: 'Blok A No. 05', role: 'PENGURUS', status: 'APPROVED', createdAt: '2026-01-05' }
           ],
           announcements: [
             { id: 'an1', title: 'Kerja Bakti Pembersihan Saluran Irigasi & Jalan Dusun II', category: 'Kebersihan', content: 'Diberitahukan kepada seluruh warga RT 01 RW 04 Dusun II Desa Pegandekan agar hadir pada hari Minggu pukul 07.00 WIB untuk kegiatan bersih lingkungan dan pemangkasan ranting pohon.', status: 'PUBLISHED', publishAt: today },
-            { id: 'an2', title: 'Pelayanan Surat Pengantar RT Digital & Stempel Resmi', category: 'Pelayanan', content: 'Warga kini dapat membuat dan mencetak draft Surat Pengantar RT secara mandiri melalui fitur Generator Surat di Portal RT 01, lalu disahkan oleh Ketua RT (Bpk Imam Abdillah).', status: 'PUBLISHED', publishAt: '2026-12-08' }
+            { id: 'an2', title: 'Pelayanan Surat Pengantar RT Digital & Stempel Resmi', category: 'Pelayanan', content: 'Warga kini dapat membuat dan mencetak draft Surat Pengantar RT secara mandiri melalui fitur Generator Surat di Portal RT 01, lalu disahkan oleh Ketua RT (Imam Abdillah).', status: 'PUBLISHED', publishAt: '2026-12-08' }
           ],
           activities: [
-            { id: 'ac1', title: 'Selapanan & Rapat Rutin Warga RT 01 RW 04', date: '2026-12-20', time: '19.30 WIB', location: 'Rumah Bpk Imam Abdillah (Ketua RT 01)', category: 'Sosial', description: 'Pertemuan rutin bulanan, arisan RT, dan laporan keuangan kas RT.', status: 'PLANNED' },
+            { id: 'ac1', title: 'Selapanan & Rapat Rutin Warga RT 01 RW 04', date: '2026-12-20', time: '19.30 WIB', location: 'Rumah Imam Abdillah (Ketua RT 01)', category: 'Sosial', description: 'Pertemuan rutin bulanan, arisan RT, dan laporan keuangan kas RT.', status: 'PLANNED' },
             { id: 'ac2', title: 'Posyandu Balita & Lansia Dusun II', date: '2026-12-18', time: '08.30 WIB', location: 'Balai Dusun II Desa Pegandekan', category: 'Kesehatan', description: 'Penimbangan balita, cek tensi lansia, dan pemberian makanan tambahan (PMT).', status: 'PLANNED' }
           ],
           gallery: [
             { id: 'gal1', title: 'Kerja Bakti Normalisasi Saluran Air Dusun II', category: 'Kebersihan', mediaType: 'image', storage: 'WebP', date: '2026-11-24', imageUrl: 'https://placehold.co/800x520/087b5a/ffffff?text=Kerja+Bakti+RT+01+Pegandekan', description: 'Warga RT 01 RW 04 Dusun II bergotong royong membersihkan saluran irigasi pertanian.' },
-            { id: 'gal2', title: 'Musyawarah & Selapanan Rutin Warga RT 01', category: 'Sosial', mediaType: 'image', storage: 'WebP', date: '2026-11-15', imageUrl: 'https://placehold.co/800x520/064e3b/ffffff?text=Rapat+Selapanan+Warga+RT+01', description: 'Pertemuan rutin warga bersama Bpk Imam Abdillah dan perangkat Dusun II.' }
+            { id: 'gal2', title: 'Musyawarah & Selapanan Rutin Warga RT 01', category: 'Sosial', mediaType: 'image', storage: 'WebP', date: '2026-11-15', imageUrl: 'https://placehold.co/800x520/064e3b/ffffff?text=Rapat+Selapanan+Warga+RT+01', description: 'Pertemuan rutin warga bersama Imam Abdillah dan perangkat Dusun II.' }
           ],
           ronda: [
             { id: 'r1', date: today, shift: '22.00 – 02.00 WIB', groupName: 'Regu Malam Minggu (Kelompok 1)', members: 'Budi Santoso, Ahmad Fauzi, Dedi Kurniawan, Eko Prasetyo', location: 'Pos Kamling RT 01 Dusun II', status: 'ACTIVE' }
@@ -515,7 +515,7 @@
             { id: 'doc1', userId: 'u2', userName: 'Budi Santoso', name: 'KK_Budi_Santoso_Pegandekan.webp', type: 'Kartu Keluarga (KK)', mimeType: 'image/webp', note: 'Arsip KK terbaru 2026', status: 'APPROVED', url: 'https://placehold.co/800x550/eaf8f2/064e3b?text=Arsip+Kartu+Keluarga+Budi+Santoso', createdAt: '2026-11-22' }
           ],
           dues: [
-            { id: 'du1', userId: 'u2', name: 'Budi Santoso', month: 'Desember', year: 2026, amount: 30000, status: 'PAID', paidAt: '2026-12-05', method: 'Tunai Bendahara (Ibu Narsiti)' }
+            { id: 'du1', userId: 'u2', name: 'Budi Santoso', month: 'Desember', year: 2026, amount: 30000, status: 'PAID', paidAt: '2026-12-05', method: 'Tunai Bendahara (Narsiti)' }
           ],
           finance: [
             { id: 'fi1', type: 'INCOME', category: 'Iuran Kas RT', description: 'Saldo Kas Awal & Iuran Warga Bulan November 2026', amount: 3250000, date: '2026-11-30', method: 'Kas Tunai', reference: 'KAS-XI-26' },
@@ -1531,19 +1531,19 @@
             <div>Mengetahui,</div>
             <div class="font-bold">Bendahara RT 01 RW 04</div>
             <div class="h-16 flex items-center justify-center text-[10px] font-sans text-slate-400">(Tanda Tangan & Stempel)</div>
-            <div class="font-bold underline uppercase">${esc(s.treasurerName || 'Ibu Narsiti')}</div>
+            <div class="font-bold underline uppercase">${esc(s.treasurerName || 'Narsiti')}</div>
           </div>
           <div class="sm:col-span-8 flex justify-center sm:justify-end">
             <div class="flex items-center gap-3">
               <div class="flex flex-col items-center justify-center p-1.5 border border-slate-300 rounded-lg bg-white">
-                <div class="rt-qr-code w-16 h-16 flex items-center justify-center" data-qr="${esc(`SAH|BA-INVENTARIS|No:${b.letterNumber}|Peminjam:${b.userName}|Ketua:${s.chairmanName || 'Bpk Imam Abdillah'}`)}"></div>
+                <div class="rt-qr-code w-16 h-16 flex items-center justify-center" data-qr="${esc(`SAH|BA-INVENTARIS|No:${b.letterNumber}|Peminjam:${b.userName}|Ketua:${s.chairmanName || 'Imam Abdillah'}`)}"></div>
                 <span class="text-[8px] font-sans font-bold text-slate-500 mt-1">TTD DIGITAL</span>
               </div>
               <div class="text-center">
                 <div>Pegandekan, ${esc(tgl)}</div>
                 <div class="font-bold">Ketua RT 01 RW 04 Dusun II</div>
                 <div class="h-14 flex items-center justify-center text-[10px] font-sans text-brand-700 font-bold">TERVERIFIKASI RT 01</div>
-                <div class="font-bold underline uppercase">${esc(s.chairmanName || 'Bpk Imam Abdillah')}</div>
+                <div class="font-bold underline uppercase">${esc(s.chairmanName || 'Imam Abdillah')}</div>
               </div>
             </div>
           </div>
@@ -1633,7 +1633,7 @@
             <div>Disusun Oleh,</div>
             <div class="font-bold">Bendahara RT 01 RW 04</div>
             <div class="h-16 flex items-center justify-center text-[10px] font-sans text-slate-400">(Tanda Tangan)</div>
-            <div class="font-bold underline uppercase">${esc(s.treasurerName || 'Ibu Narsiti')}</div>
+            <div class="font-bold underline uppercase">${esc(s.treasurerName || 'Narsiti')}</div>
           </div>
           <div class="sm:col-span-8 flex justify-center sm:justify-end">
             ${buildSignatureBlockHtml(s, null, { nomor: noSurat, jenis: 'Laporan Keuangan Kas RT' }).replace('<div class="mt-8 flex justify-end">', '<div>')}
@@ -1687,7 +1687,7 @@
           <div class="sm:col-span-4 text-center">
             <div>Bendahara RT 01 RW 04,</div>
             <div class="h-16 flex items-center justify-center text-[10px] font-sans text-slate-400">(Tanda Tangan)</div>
-            <div class="font-bold underline uppercase">${esc(s.treasurerName || 'Ibu Narsiti')}</div>
+            <div class="font-bold underline uppercase">${esc(s.treasurerName || 'Narsiti')}</div>
           </div>
           <div class="sm:col-span-8 flex justify-center sm:justify-end">
             ${buildSignatureBlockHtml(s, null, { nomor: noSurat, jenis: 'Rekapitulasi Iuran Warga' }).replace('<div class="mt-8 flex justify-end">', '<div>')}
@@ -2760,7 +2760,7 @@
       }
       openModal('<i class="fa-solid fa-truck-medical text-red-600"></i> Panggilan Darurat SOS RT 01', `
         <form onsubmit="submitSOSForm(event)" class="space-y-3">
-          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-medium">Peringatan darurat akan langsung dikirim ke Ketua RT 01 (Bpk Imam Abdillah) & Regu Ronda Dusun II.</div>
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-medium">Peringatan darurat akan langsung dikirim ke Ketua RT 01 (Imam Abdillah) & Regu Ronda Dusun II.</div>
           <div><label class="block text-xs font-bold mb-1">Lokasi Kejadian *</label><input id="sLoc" required value="RT 01 RW 04 Dusun II, Desa Pegandekan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
           <div><label class="block text-xs font-bold mb-1">Jenis Keadaan Darurat *</label><textarea id="sMsg" required rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" placeholder="Contoh: Butuh ambulans segera / Kebakaran / Pencurian..."></textarea></div>
           <button type="submit" class="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm">KIRIM SINYAL SOS SEKARANG</button>
@@ -3315,7 +3315,7 @@
             <div><label class="block text-xs font-bold mb-1">Nominal (Rp)</label><input id="duAmount" type="number" value="30000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
             <div><label class="block text-xs font-bold mb-1">Status</label><select id="duStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option value="PAID">LUNAS (PAID)</option><option value="UNPAID">BELUM LUNAS</option></select></div>
           </div>
-          <div><label class="block text-xs font-bold mb-1">Metode Bayar</label><input id="duMethod" value="Tunai Bendahara (Ibu Narsiti)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          <div><label class="block text-xs font-bold mb-1">Metode Bayar</label><input id="duMethod" value="Tunai Bendahara (Narsiti)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Iuran</button>
         </form>
       `, 'max-w-md');
