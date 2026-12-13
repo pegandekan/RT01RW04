@@ -22,7 +22,7 @@ const SHEETS_SCHEMA = {
   Ronda: ['id', 'date', 'shift', 'groupName', 'members', 'location', 'status'],
   Assets: ['id', 'code', 'name', 'category', 'quantity', 'available', 'condition', 'acquisitionYear', 'estimatedValue', 'location', 'description', 'rules', 'status'],
   Borrowings: ['id', 'letterNumber', 'userId', 'userName', 'nik', 'phone', 'address', 'assetId', 'assetName', 'startDate', 'endDate', 'quantity', 'purpose', 'status', 'reviewNote', 'createdAt'],
-  Letters: ['id', 'userId', 'userName', 'nik', 'kkNumber', 'birthPlaceDate', 'gender', 'religion', 'job', 'address', 'type', 'purpose', 'status', 'letterNumber', 'note', 'driveUrl', 'createdAt'],
+  Letters: ['id', 'userId', 'userName', 'nik', 'kkNumber', 'birthPlaceDate', 'gender', 'religion', 'job', 'address', 'type', 'purpose', 'status', 'letterNumber', 'note', 'driveUrl', 'createdAt', 'requiresTreasurer', 'secretarySignature', 'treasurerSignature', 'chairmanSignature'],
   Feedback: ['id', 'letterNumber', 'userId', 'userName', 'nik', 'address', 'category', 'title', 'message', 'status', 'reply', 'createdAt'],
   SOS: ['id', 'userId', 'name', 'phone', 'location', 'message', 'status', 'note', 'createdAt'],
   Documents: ['id', 'userId', 'userName', 'name', 'type', 'mimeType', 'note', 'status', 'url', 'createdAt'],
@@ -198,6 +198,7 @@ function handleApiRequest(action, args) {
     submitLetter: submitLetter,
     updateLetterDriveUrl: updateLetterDriveUrl,
     reviewLetter: reviewLetter,
+    getLetterVerification: getLetterVerification,
     listFeedback: listFeedback,
     submitFeedback: submitFeedback,
     replyFeedback: replyFeedback,
@@ -627,7 +628,7 @@ function getDashboard(token) {
   const u = requireAuth(token);
   const role = String(u.role || '').toUpperCase() === 'PENGURUS' ? 'ADMIN' : String(u.role || '').toUpperCase();
   const canManageResidents = ['SUPER_ADMIN','ADMIN','KETUA_RT'].indexOf(role) !== -1;
-  const canReviewLetters = ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].indexOf(role) !== -1;
+  const canReviewLetters = ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT','BENDAHARA_RT'].indexOf(role) !== -1;
   const canReviewBorrowings = ['SUPER_ADMIN','ADMIN','KETUA_RT'].indexOf(role) !== -1;
   const canHandleSOS = ['SUPER_ADMIN','ADMIN','KETUA_RT'].indexOf(role) !== -1;
   const admin = role !== 'WARGA';
@@ -650,7 +651,7 @@ function getDashboard(token) {
       residents: users.filter(function(x) { return x.status === 'APPROVED'; }).length,
       pendingUsers: users.filter(function(x) { return x.status === 'PENDING'; }).length,
       pendingBorrowings: borrowings.filter(function(x) { return x.status === 'PENDING'; }).length,
-      pendingLetters: letters.filter(function(x) { return x.status === 'PENDING'; }).length,
+      pendingLetters: letters.filter(function(x) { return ['PENDING','PENDING_SECRETARY','PENDING_TREASURER','PENDING_CHAIRMAN'].indexOf(String(x.status)) !== -1; }).length,
       openFeedback: feedback.filter(function(x) { return x.status === 'OPEN'; }).length,
       duesPaid: dues.filter(function(x) { return x.status === 'PAID'; }).reduce(function(a, b) { return a + Number(b.amount || 0); }, 0),
       kasBalance: income - expense,
@@ -659,7 +660,7 @@ function getDashboard(token) {
     announcements: readAll('Announcements').reverse(),
     activities: readAll('Activities').reverse(),
     pendingUsers: canManageResidents ? users.filter(function(x) { return x.status === 'PENDING'; }) : [],
-    pendingLetters: canReviewLetters ? letters.filter(function(x) { return x.status === 'PENDING'; }) : [],
+    pendingLetters: canReviewLetters ? letters.filter(function(x) { return ['PENDING','PENDING_SECRETARY','PENDING_TREASURER','PENDING_CHAIRMAN'].indexOf(String(x.status)) !== -1; }) : [],
     pendingBorrowings: canReviewBorrowings ? borrowings.filter(function(x) { return x.status === 'PENDING'; }) : [],
     sos: canHandleSOS ? sos.filter(function(x) { return x.status === 'OPEN'; }) : sos.filter(function(x) { return x.status === 'OPEN' && x.userId === u.id; }),
     notifications: notifications.filter(function(n) { return n.userId === 'ALL' || String(n.userId) === String(u.id); })
@@ -782,7 +783,12 @@ function returnBorrowing(token, id) {
 function listLetters(token) {
   const u = requireAuth(token);
   const rows = readAll('Letters').reverse();
-  return ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(l) { return l.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT','BENDAHARA_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(l) { return l.userId === u.id; });
+}
+
+function letterNeedsTreasurer(data) {
+  const text = String((data && data.type) || '') + ' ' + String((data && data.purpose) || '');
+  return /keuangan|kas|iuran|pembayaran|dana|anggaran|bantuan|penerimaan|pengeluaran|bendahara|transaksi|biaya/i.test(text);
 }
 
 function submitLetter(token, data) {
@@ -790,10 +796,9 @@ function submitLetter(token, data) {
   const existing = readAll('Letters');
   const romawi = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][new Date().getMonth()];
   const autoNo = data.letterNumber || (String(existing.length + 1).padStart(3, '0') + '/RT01-RW04/PGD/' + romawi + '/' + new Date().getFullYear());
-  const isApproved = Boolean(data.directApprove) && ['SUPER_ADMIN','ADMIN','KETUA_RT','PENGURUS'].indexOf(String(u.role || '').toUpperCase()) !== -1;
-
+  const requiresTreasurer = letterNeedsTreasurer(data);
   return appendObj('Letters', {
-    id: 'l' + Date.now(),
+    id: 'l' + Date.now() + Utilities.getUuid().replace(/-/g, '').slice(0, 8),
     userId: u.id,
     userName: data.applicantName || u.name,
     nik: data.nik || u.nik,
@@ -805,11 +810,15 @@ function submitLetter(token, data) {
     address: data.address || u.address || 'RT 01 RW 04 Dusun II, Desa Pegandekan',
     type: data.type,
     purpose: data.purpose,
-    status: isApproved ? 'APPROVED' : 'PENDING',
+    status: 'PENDING_SECRETARY',
     letterNumber: autoNo,
-    note: isApproved ? 'Disahkan Ketua RT 01 RW 04' : 'Menunggu persetujuan Ketua RT',
+    note: 'Menunggu verifikasi Sekretaris RT',
     driveUrl: '',
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    requiresTreasurer: requiresTreasurer ? 'TRUE' : 'FALSE',
+    secretarySignature: '',
+    treasurerSignature: '',
+    chairmanSignature: ''
   });
 }
 
@@ -822,9 +831,85 @@ function updateLetterDriveUrl(token, id, driveUrl) {
   return updateById('Letters', id, { driveUrl: driveUrl || '' });
 }
 
-function reviewLetter(token, id, status, letterNumber, note) {
-  requirePermission(token, 'letters.review');
-  return updateById('Letters', id, { status: status, letterNumber: letterNumber || '-', note: note });
+function reviewLetter(token, id, decision, letterNumber, note) {
+  const u = requireAuth(token);
+  const role = String(u.role || 'WARGA').toUpperCase();
+  const rows = readAll('Letters');
+  const letter = rows.find(function(x) { return String(x.id) === String(id); });
+  if (!letter) throw new Error('Surat tidak ditemukan.');
+  if (['APPROVED','REJECTED'].indexOf(String(letter.status)) !== -1) throw new Error('Surat sudah selesai diproses dan tidak dapat diubah.');
+  const status = String(letter.status || 'PENDING_SECRETARY');
+  const requiresTreasurer = String(letter.requiresTreasurer).toUpperCase() === 'TRUE' || (letter.requiresTreasurer === '' && letterNeedsTreasurer(letter));
+  const action = String(decision || '').toUpperCase();
+  let nextStatus = status;
+  let nextNote = note || '';
+  const stamp = JSON.stringify({ userId: u.id, name: u.name || 'Pengurus', role: role, signedAt: new Date().toISOString() });
+
+  if (action === 'REJECTED') {
+    const canReject = (role === 'SEKRETARIS_RT' && ['PENDING','PENDING_SECRETARY'].indexOf(status) !== -1) ||
+      (role === 'BENDAHARA_RT' && requiresTreasurer && status === 'PENDING_TREASURER') ||
+      (role === 'KETUA_RT' && status === 'PENDING_CHAIRMAN');
+    if (!canReject) throw new Error('Anda tidak memiliki kewenangan menolak surat pada tahap ini.');
+    nextStatus = 'REJECTED';
+    nextNote = note || 'Pengajuan surat ditolak oleh ' + role;
+  } else if (action === 'SIGN' || action === 'APPROVED') {
+    if (role === 'SEKRETARIS_RT' && ['PENDING','PENDING_SECRETARY'].indexOf(status) !== -1) {
+      updateById('Letters', id, { secretarySignature: stamp });
+      nextStatus = requiresTreasurer ? 'PENDING_TREASURER' : 'PENDING_CHAIRMAN';
+      nextNote = requiresTreasurer ? 'Terverifikasi Sekretaris; menunggu tanda tangan Bendahara RT' : 'Terverifikasi Sekretaris; menunggu persetujuan Ketua RT';
+    } else if (role === 'BENDAHARA_RT' && requiresTreasurer && status === 'PENDING_TREASURER') {
+      updateById('Letters', id, { treasurerSignature: stamp });
+      nextStatus = 'PENDING_CHAIRMAN';
+      nextNote = 'Terverifikasi Bendahara; menunggu persetujuan Ketua RT';
+    } else if (role === 'KETUA_RT' && status === 'PENDING_CHAIRMAN') {
+      updateById('Letters', id, { chairmanSignature: stamp });
+      nextStatus = 'APPROVED';
+      nextNote = note || 'Disetujui dan ditandatangani Ketua RT 01 RW 04';
+    } else {
+      throw new Error('Tahap persetujuan belum menjadi kewenangan jabatan Anda.');
+    }
+  } else {
+    throw new Error('Keputusan persetujuan tidak dikenal.');
+  }
+
+  updateById('Letters', id, {
+    status: nextStatus,
+    letterNumber: letterNumber || letter.letterNumber || '-',
+    note: nextNote
+  });
+  return { ok: true, status: nextStatus, note: nextNote };
+}
+
+function parseLetterSignature(value) {
+  if (!value) return null;
+  try {
+    const data = typeof value === 'string' ? JSON.parse(value) : value;
+    if (!data || !data.name || !data.role || !data.signedAt) return null;
+    return { name: String(data.name), role: String(data.role), signedAt: String(data.signedAt) };
+  } catch (err) {
+    return null;
+  }
+}
+
+function getLetterVerification(id) {
+  const letter = readAll('Letters').find(function(x) { return String(x.id) === String(id); });
+  if (!letter) return { valid: false, message: 'Nomor verifikasi tidak ditemukan.' };
+  const status = String(letter.status || 'PENDING');
+  const approved = status === 'APPROVED';
+  return {
+    valid: approved,
+    letterNumber: String(letter.letterNumber || '-'),
+    letterType: String(letter.type || 'Surat RT'),
+    status: status,
+    statusLabel: approved ? 'SAH — DISETUJUI' : (status === 'REJECTED' ? 'DITOLAK' : 'BELUM SELESAI / MENUNGGU PERSETUJUAN'),
+    createdAt: String(letter.createdAt || ''),
+    signatures: {
+      secretary: parseLetterSignature(letter.secretarySignature),
+      treasurer: parseLetterSignature(letter.treasurerSignature),
+      chairman: parseLetterSignature(letter.chairmanSignature)
+    },
+    village: 'RT 01 RW 04 Dusun II, Desa Pegandekan, Kecamatan Kemangkon, Kabupaten Purbalingga'
+  };
 }
 
 function listFeedback(token) {
