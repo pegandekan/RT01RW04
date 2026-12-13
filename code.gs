@@ -1234,7 +1234,7 @@ function createReport(token, type, period) {
   if (reportType === 'ASSETS') {
     rows = readAll('Assets').filter(function(x) { return String(x.status || 'ACTIVE') === 'ACTIVE'; });
     title = 'Laporan Inventaris Aset RT';
-    const totalValue = rows.reduce(function(a, x) { return a + Number(x.estimatedValue || 0) * Math.max(1, Number(x.quantity || 1)); }, 0);
+    const totalValue = rows.reduce(function(a, x) { return a + Number(x.estimatedValue || 0); }, 0);
     publicSummary = { totalItems: rows.reduce(function(a, x) { return a + Number(x.quantity || 0); }, 0), assetTypes: rows.length, estimatedValue: totalValue };
   } else if (reportType === 'FINANCE') {
     rows = readAll('Finance').filter(function(x) { return String(x.date || '').slice(0, selectedPeriod.length) === selectedPeriod; });
