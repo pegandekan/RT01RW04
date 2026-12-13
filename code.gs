@@ -70,10 +70,10 @@ function setupDatabase() {
       dusun: 'Dusun II',
       village: 'Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga',
       postalCode: '53381',
-      chairmanName: 'Bpk Imam Abdillah',
+      chairmanName: 'Imam Abdillah',
       chairmanPhone: '081327456890',
       secretaryName: 'Mutirah',
-      treasurerName: 'Ibu Narsiti',
+      treasurerName: 'Narsiti',
       rwHeadName: 'Bpk. Tohirin',
       kadusName: 'Bpk. Sigit Prosetyo',
       bpdName: 'Suwandi',
@@ -83,7 +83,7 @@ function setupDatabase() {
       cloudinaryCloudName: '',
       cloudinaryUploadPreset: '',
       googleClientId: '579943477540-nr8fb4pc761pl82htc2fvq33nb6c4nj0.apps.googleusercontent.com',
-      emergencyMessage: 'Harap tetap tenang. Ketua RT 01 (Bpk Imam Abdillah) & tim keamanan Dusun II Desa Pegandekan segera menuju lokasi.'
+      emergencyMessage: 'Harap tetap tenang. Ketua RT 01 (Imam Abdillah) & tim keamanan Dusun II Desa Pegandekan segera menuju lokasi.'
     };
     Object.keys(defaultSettings).forEach(function(k) {
       setSh.appendRow([k, defaultSettings[k]]);
@@ -93,9 +93,9 @@ function setupDatabase() {
   const offSh = ss.getSheetByName('Officials');
   if (offSh.getLastRow() <= 1) {
     const defaultOfficials = [
-      { id: 'off1', order: 1, group: 'Inti RT', roleTitle: 'Ketua RT 01', name: 'Bpk Imam Abdillah', phone: '081327456890', period: '2024 - 2029', bio: 'Koordinator utama pemerintahan lingkungan RT 01 RW 04 Dusun II & pelayanan administrasi warga.', photoUrl: '' },
+      { id: 'off1', order: 1, group: 'Inti RT', roleTitle: 'Ketua RT 01', name: 'Imam Abdillah', phone: '081327456890', period: '2024 - 2029', bio: 'Koordinator utama pemerintahan lingkungan RT 01 RW 04 Dusun II & pelayanan administrasi warga.', photoUrl: '' },
       { id: 'off2', order: 2, group: 'Inti RT', roleTitle: 'Sekretaris RT 01', name: 'Mutirah', phone: '081229988776', period: '2024 - 2029', bio: 'Pengelolaan administrasi surat menyurat, notulensi rapat selapanan, dan arsip data warga.', photoUrl: '' },
-      { id: 'off3', order: 3, group: 'Inti RT', roleTitle: 'Bendahara RT 01', name: 'Ibu Narsiti', phone: '081228877665', period: '2024 - 2029', bio: 'Pengelolaan keuangan kas RT, pencatatan iuran bulanan, dan pelaporan transparansi anggaran.', photoUrl: '' },
+      { id: 'off3', order: 3, group: 'Inti RT', roleTitle: 'Bendahara RT 01', name: 'Narsiti', phone: '081228877665', period: '2024 - 2029', bio: 'Pengelolaan keuangan kas RT, pencatatan iuran bulanan, dan pelaporan transparansi anggaran.', photoUrl: '' },
       { id: 'off4', order: 4, group: 'Wilayah & Desa', roleTitle: 'Ketua RW 04', name: 'Bpk. Tohirin', phone: '081327001122', period: '2024 - 2029', bio: 'Koordinator antar RT di lingkungan RW 04 Dusun II Desa Pegandekan.', photoUrl: '' },
       { id: 'off5', order: 5, group: 'Wilayah & Desa', roleTitle: 'Kepala Dusun II', name: 'Bpk. Sigit Prosetyo', phone: '081327003344', period: 'Aktif', bio: 'Pimpinan kewilayahan Dusun II Pemerintah Desa Pegandekan, Kecamatan Kemangkon.', photoUrl: '' },
       { id: 'off6', order: 6, group: 'Wilayah & Desa', roleTitle: 'Perangkat Desa', name: 'Hadimin', phone: '081327005566', period: 'Aktif', bio: 'Pelayanan administrasi pemerintahan desa dan fasilitasi program pembangunan wilayah.', photoUrl: '' },
@@ -109,7 +109,7 @@ function setupDatabase() {
   const userSh = ss.getSheetByName('Users');
   if (userSh.getLastRow() <= 1) {
     appendObj('Users', {
-      id: 'u1', nik: 'admin', password: '123', name: 'Bpk Imam Abdillah',
+      id: 'u1', nik: 'admin', password: '123', name: 'Imam Abdillah',
       birthPlaceDate: 'Purbalingga, 12 Mei 1978', gender: 'Laki-laki', religion: 'Islam', job: 'Ketua RT 01',
       phone: '081327456890', email: 'ketuart01@pegandekan.desa.id',
       address: 'RT 01 RW 04 Dusun II, Desa Pegandekan, Kec. Kemangkon, Kab. Purbalingga', kkNumber: '3303010101800001',
