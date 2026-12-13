@@ -3173,6 +3173,7 @@
     async function pageUsers() {
       if (!['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole())) return go('dashboard');
       const rows = await call('listUsers', [state.token, {}], true);
+      window._residentRows = rows || [];
       $('pageBody').innerHTML = `
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 space-y-4">
           <div class="flex flex-wrap justify-between items-center gap-2">
@@ -3190,6 +3191,7 @@
               </td>
               <td class="p-3">${badge(u.status)}</td>
               <td class="p-3 space-x-1 whitespace-nowrap">
+                ${['SUPER_ADMIN','ADMIN'].includes(currentRole()) ? `<button onclick="openEditResidentModal('${u.id}')" class="px-2.5 py-1 rounded bg-sky-100 text-sky-800 font-bold"><i class="fa-solid fa-pen mr-1"></i>Edit</button>` : ''}
                 ${u.status === 'PENDING' ? `<button onclick="approveUserAction('${u.id}','APPROVE')" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold">ACC</button><button onclick="approveUserAction('${u.id}','REJECT')" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold">Tolak</button>` : ''}
                 ${u.status === 'APPROVED' && u.role !== 'SUPER_ADMIN' ? `<button onclick="toggleUserStatusAction('${u.id}','SUSPENDED')" class="px-2.5 py-1 rounded bg-amber-100 text-amber-800 font-bold">Nonaktifkan</button>` : ''}
                 ${u.status === 'SUSPENDED' && u.role !== 'SUPER_ADMIN' ? `<button onclick="toggleUserStatusAction('${u.id}','APPROVED')" class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 font-bold">Aktifkan</button>` : ''}
@@ -3197,6 +3199,43 @@
             </tr>`).join('')}</tbody>
           </table></div>
         </div>`;
+    }
+
+    function openEditResidentModal(id) {
+      if (!['SUPER_ADMIN','ADMIN'].includes(currentRole())) return toast('Hanya Admin dan Super Admin yang dapat mengedit data warga.', true);
+      const u = (window._residentRows || []).find(x => String(x.id) === String(id));
+      if (!u) return toast('Data warga tidak ditemukan. Muat ulang halaman.', true);
+      openModal('Edit Data Warga', `
+        <form onsubmit="saveResidentEdit(event,'${u.id}')" class="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold mb-1">NIK *</label><input id="erNik" value="${esc(u.nik)}" maxlength="16" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">No. KK</label><input id="erKk" value="${esc(u.kkNumber || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">Nama Lengkap *</label><input id="erName" value="${esc(u.name)}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">Tempat, Tanggal Lahir</label><input id="erBirth" value="${esc(u.birthPlaceDate || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">Jenis Kelamin</label><input id="erGender" value="${esc(u.gender || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">Agama</label><input id="erReligion" value="${esc(u.religion || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">Pekerjaan</label><input id="erJob" value="${esc(u.job || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">No. HP / WhatsApp</label><input id="erPhone" value="${esc(u.phone || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">Email</label><input id="erEmail" type="email" value="${esc(u.email || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div><label class="block text-xs font-bold mb-1">Blok / Nomor Rumah</label><input id="erBlock" value="${esc(u.houseBlock || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+          </div>
+          <div><label class="block text-xs font-bold mb-1">Alamat Lengkap</label><textarea id="erAddress" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">${esc(u.address || '')}</textarea></div>
+          <p class="text-[11px] text-slate-500">Jabatan, status akun, dan kata sandi tidak diubah melalui formulir ini.</p>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Perubahan</button>
+        </form>`, 'max-w-2xl');
+    }
+
+    async function saveResidentEdit(e, id) {
+      e.preventDefault();
+      await call('updateResidentData', [state.token, id, {
+        nik: $('erNik').value, kkNumber: $('erKk').value, name: $('erName').value,
+        birthPlaceDate: $('erBirth').value, gender: $('erGender').value, religion: $('erReligion').value,
+        job: $('erJob').value, phone: $('erPhone').value, email: $('erEmail').value,
+        houseBlock: $('erBlock').value, address: $('erAddress').value
+      }]);
+      closeModal();
+      toast('Data warga berhasil diperbarui.');
+      pageUsers();
     }
 
     function openCreateUserModal() {
