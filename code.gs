@@ -1135,7 +1135,7 @@ function updateResidentData(token, id, data) {
   });
   if (updates.name !== undefined && !updates.name) throw new Error('Nama warga wajib diisi.');
   if (updates.nik !== undefined) {
-    if (!/^\\d{16}$/.test(updates.nik)) throw new Error('NIK harus terdiri dari 16 digit angka.');
+    if (!/^\d{16}$/.test(updates.nik)) throw new Error('NIK harus terdiri dari 16 digit angka.');
     const duplicate = readAll('Users').some(function(u) {
       return String(u.id) !== String(id) && String(u.nik) === updates.nik;
     });
