@@ -237,6 +237,7 @@ function handleApiRequest(action, args) {
     reviewReport: reviewReport,
     attachReportPdf: attachReportPdf,
     getReportPublicDetail: getReportPublicDetail,
+    getReportDraft: getReportDraft,
     exportModule: exportModule,
     getSettings: getSettings,
     saveSettings: saveSettings,
@@ -1345,6 +1346,23 @@ function publicReportShape(report) {
     period: String(report.period || ''), status: String(report.status || ''),
     createdAt: String(report.createdAt || ''), publishedAt: String(report.publishedAt || ''),
     publicSummary: summary, pdfUrl: String(report.pdfUrl || '')
+  };
+}
+
+function getReportDraft(token, id) {
+  reportRole(token);
+  const report = readAll('Reports').find(function(r) { return String(r.id) === String(id); });
+  if (!report) throw new Error('Laporan tidak ditemukan.');
+  let snapshot = {};
+  try { snapshot = JSON.parse(report.snapshot || '{}'); } catch (err) {}
+  return {
+    report: publicReportShape(report),
+    snapshot: snapshot,
+    signatures: {
+      secretary: parseLetterSignature(report.secretarySignature),
+      treasurer: parseLetterSignature(report.treasurerSignature),
+      chairman: parseLetterSignature(report.chairmanSignature)
+    }
   };
 }
 
