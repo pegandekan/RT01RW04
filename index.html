@@ -334,6 +334,7 @@
       publicData: null,
       dash: null,
       cache: {},
+      googleCredential: '',
       page: 'dashboard',
       isStandalone: !(window.google && google.script && google.script.run)
     };
@@ -956,7 +957,7 @@
 
         if (APP_CONFIG.APP_SCRIPT_URL && APP_CONFIG.APP_SCRIPT_URL.startsWith('http') && window.location.protocol !== 'file:') {
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 3500);
+          const timer = setTimeout(() => ctrl.abort(), 20000);
           fetch(APP_CONFIG.APP_SCRIPT_URL, {
             method: 'POST',
             redirect: 'follow',
@@ -973,12 +974,13 @@
               if (!res.ok) throw new Error(res.error || 'Server error');
               resolve(res.data);
             })
-            .catch(() => {
+            .catch(err => {
               clearTimeout(timer);
-              MockDB.execute(fn, args).then(resolve).catch(err => {
-                if (!silent) toast(err.message || String(err), true);
-                reject(err);
-              });
+              const message = err && err.name === 'AbortError'
+                ? 'Server Apps Script belum merespons. Periksa koneksi atau coba lagi.'
+                : (err.message || 'Tidak dapat terhubung ke server utama.');
+              if (!silent) toast(message, true);
+              reject(new Error(message));
             });
           return;
         }
@@ -1385,11 +1387,11 @@
             <form onsubmit="doLogin(event)" class="space-y-3">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">NIK / Username / Email</label>
-                <input id="loginNik" value="admin" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-brand-600 outline-none" placeholder="Masukkan NIK atau admin">
+                <input id="loginNik" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-brand-600 outline-none" placeholder="Masukkan NIK atau admin">
               </div>
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
-                <input id="loginPass" type="password" value="123" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-brand-600 outline-none" placeholder="Masukkan password">
+                <input id="loginPass" type="password" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-brand-600 outline-none" placeholder="Masukkan password">
               </div>
               <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm transition shadow-sm">
                 <i class="fa-solid fa-right-to-bracket mr-1.5"></i> Masuk ke Portal RT
@@ -1407,13 +1409,6 @@
               <i class="fa-brands fa-google text-red-500 text-sm"></i> Lanjutkan dengan Akun Google
             </button>
 
-            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs space-y-2">
-              <div class="font-bold text-amber-900"><i class="fa-solid fa-bolt mr-1"></i> Pintasan Uji Coba (Demo):</div>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" onclick="quickDemoLogin('admin','123')" class="py-1.5 px-2.5 rounded-lg bg-brand-700 text-white font-bold text-[11px]">Masuk Admin RT</button>
-                <button type="button" onclick="quickDemoLogin('3303010101850001','123')" class="py-1.5 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold text-[11px]">Masuk Warga</button>
-              </div>
-            </div>
           </div>
 
           <div id="paneRegister" class="${activeTab === 'register' ? '' : 'hidden'} space-y-3">
@@ -1992,50 +1987,37 @@
     }
 
     async function handleGoogleCredentialResponse(response) {
-      try {
-        const base64Url = response.credential.split('.')[1];
-        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-        const payload = JSON.parse(decodeURIComponent(atob(base64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')));
-        await processGoogleProfile({ email: payload.email, name: payload.name });
-      } catch (e) {
-        toast('Gagal memproses token Google.', true);
-      }
+      const credential = response && response.credential;
+      if (!credential) return toast('Token autentikasi Google tidak tersedia.', true);
+      await processGoogleProfile(credential);
     }
 
     function triggerGoogleLoginPrompt() {
-      const cid = state.publicData?.settings?.googleClientId || APP_CONFIG.GOOGLE_CLIENT_ID;
-      if (cid && window.google && google.accounts && google.accounts.id) {
+      if (window.google && google.accounts && google.accounts.id) {
         google.accounts.id.prompt();
         return;
       }
-      openModal('<i class="fa-brands fa-google text-red-500"></i> Masuk / Daftar dengan Google', `
-        <form onsubmit="submitManualGoogleEmail(event)" class="space-y-3">
-          <p class="text-xs text-slate-600">Masukkan alamat akun Google Anda untuk masuk otomatis atau melengkapi pendaftaran warga.</p>
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Alamat Email Google *</label><input id="gEmailInput" type="email" required placeholder="nama@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"></div>
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Nama Tampilan Google *</label><input id="gNameInput" required placeholder="Nama lengkap Anda" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"></div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm">Lanjutkan</button>
-        </form>
-      `, 'max-w-md');
+      toast('Layanan Google belum siap. Muat ulang halaman atau coba beberapa saat lagi.', true);
     }
 
-    async function submitManualGoogleEmail(e) {
-      e.preventDefault();
-      await processGoogleProfile({ email: $('gEmailInput').value.trim(), name: $('gNameInput').value.trim() });
-    }
-
-    async function processGoogleProfile(profile) {
+    async function processGoogleProfile(credential) {
       try {
-        const res = await call('googleAuth', [profile]);
+        const res = await call('googleAuth', [{ credential }]);
         if (res.isNewUser) {
-          toast('Email Google belum terdaftar. Lengkapi formulir data warga.');
+          state.googleCredential = credential;
+          toast('Akun Google terverifikasi. Lengkapi data warga untuk mendaftar.');
           showAuthModal('register', res.profile);
         } else {
+          state.googleCredential = '';
           saveSession(res);
           closeModal();
           toast('Berhasil masuk dengan akun Google!');
           await renderApp();
         }
-      } catch (err) {}
+      } catch (err) {
+        state.googleCredential = '';
+        toast(err.message || 'Verifikasi akun Google gagal.', true);
+      }
     }
 
     async function quickDemoLogin(nik, password) {
@@ -2073,8 +2055,10 @@
           email: $('regEmail').value.trim(),
           houseBlock: $('regBlock').value.trim(),
           address: $('regAddress').value.trim(),
-          password: $('regPass').value
+          password: $('regPass').value,
+          googleCredential: state.googleCredential || ''
         }]);
+        state.googleCredential = '';
         toast(res.message);
         switchAuthTab('login');
       } catch (err) {}
