@@ -362,6 +362,39 @@ function requireSuperAdmin(token) {
   return requireRole(token, ['SUPER_ADMIN']);
 }
 
+function userRole(token) {
+  const role = String(requireAuth(token).role || 'WARGA').toUpperCase();
+  return role === 'PENGURUS' ? 'ADMIN' : role;
+}
+
+function requireAnyRole(token, roles) {
+  const u = requireAuth(token);
+  const role = String(u.role || 'WARGA').toUpperCase() === 'PENGURUS' ? 'ADMIN' : String(u.role || 'WARGA').toUpperCase();
+  if (roles.indexOf(role) === -1) throw new Error('Akses ditolak. Jabatan Anda tidak memiliki kewenangan untuk modul ini.');
+  return u;
+}
+
+const ROLE_ACCESS = {
+  SUPER_ADMIN: ['*'],
+  ADMIN: ['users.read','users.create','users.approve','users.status','assets.write','borrowings.review','letters.review','feedback.reply','sos.handle','documents.delete','content.write','ronda.write','plans.write','dues.read','dues.write','finance.read','finance.write','reports.export','settings.write','officials.write'],
+  MODERATOR: ['content.write','feedback.reply'],
+  KETUA_RT: ['users.read','users.approve','users.status','borrowings.review','letters.review','feedback.reply','sos.handle','assets.write','dues.read','finance.read','reports.export','ronda.write','plans.write','officials.write'],
+  BENDAHARA_RT: ['dues.read','dues.write','finance.read','finance.write','reports.export'],
+  SEKRETARIS_RT: ['letters.review','documents.delete','content.write','ronda.write','plans.write','reports.export','officials.write'],
+  KEPALA_DUSUN: ['reports.export']
+};
+
+function requirePermission(token, permission) {
+  const u = requireAuth(token);
+  let role = String(u.role || 'WARGA').toUpperCase();
+  if (role === 'PENGURUS') role = 'ADMIN';
+  const allowed = ROLE_ACCESS[role] || [];
+  if (allowed.indexOf('*') === -1 && allowed.indexOf(permission) === -1) {
+    throw new Error('Akses ditolak. Jabatan ' + role + ' tidak memiliki izin untuk tindakan ini.');
+  }
+  return u;
+}
+
 /**
  * Jalankan satu kali dari editor Apps Script:
  * setSuperAdminUtama('NIK_AKUN')
@@ -434,7 +467,7 @@ function listOfficials(token) {
 }
 
 function saveOfficial(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'officials.write');
   if (!data || typeof data !== 'object') throw new Error('Data pengurus tidak valid.');
   let photoUrl = String(data.photoUrl || '').trim();
   if (photoUrl.indexOf('base64,') !== -1) {
@@ -457,7 +490,7 @@ function saveOfficial(token, data) {
 }
 
 function deleteOfficial(token, id) {
-  requireAdmin(token);
+  requirePermission(token, 'officials.write');
   return deleteById('Officials', id);
 }
 
@@ -651,7 +684,7 @@ function listAssets(token) {
 }
 
 function saveAsset(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'assets.write');
   const existing = readAll('Assets');
   const autoCode = data.code || ('INV-RT01-' + String(existing.length + 1).padStart(3, '0'));
   if (data.id) {
@@ -667,7 +700,7 @@ function saveAsset(token, data) {
 }
 
 function deleteAsset(token, id) {
-  requireAdmin(token);
+  requirePermission(token, 'assets.write');
   return deleteById('Assets', id);
 }
 
@@ -717,7 +750,7 @@ function borrowAsset(token, data) {
 }
 
 function reviewBorrowing(token, id, status, note) {
-  requireAdmin(token);
+  requirePermission(token, 'borrowings.review');
   const b = readAll('Borrowings').find(function(x) { return x.id === id; });
   if (b) {
     updateById('Borrowings', id, { status: status, reviewNote: note });
@@ -730,7 +763,7 @@ function reviewBorrowing(token, id, status, note) {
 }
 
 function returnBorrowing(token, id) {
-  requireAdmin(token);
+  requirePermission(token, 'borrowings.review');
   const b = readAll('Borrowings').find(function(x) { return x.id === id; });
   if (b && b.status === 'APPROVED') {
     updateById('Borrowings', id, { status: 'RETURNED' });
@@ -780,7 +813,7 @@ function updateLetterDriveUrl(token, id, driveUrl) {
 }
 
 function reviewLetter(token, id, status, letterNumber, note) {
-  requireAdmin(token);
+  requirePermission(token, 'letters.review');
   return updateById('Letters', id, { status: status, letterNumber: letterNumber || '-', note: note });
 }
 
@@ -811,7 +844,7 @@ function submitFeedback(token, data) {
 }
 
 function replyFeedback(token, id, reply) {
-  requireAdmin(token);
+  requirePermission(token, 'feedback.reply');
   return updateById('Feedback', id, { reply: reply, status: 'ANSWERED' });
 }
 
@@ -829,14 +862,14 @@ function sendSOS(token, data) {
 }
 
 function handleSOS(token, id, status, note) {
-  requireAdmin(token);
+  requirePermission(token, 'sos.handle');
   return updateById('SOS', id, { status: status || 'HANDLED', note: note || 'Sudah ditangani' });
 }
 
 function listDocuments(token) {
   const u = requireAuth(token);
   const rows = readAll('Documents').reverse();
-  return ['ADMIN', 'PENGURUS'].indexOf(u.role) !== -1 ? rows : rows.filter(function(d) { return d.userId === u.id; });
+  return ['SUPER_ADMIN','ADMIN','BENDAHARA_RT','KETUA_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(d) { return d.userId === u.id; });
 }
 
 function uploadDocument(token, data) {
@@ -861,7 +894,7 @@ function uploadDocument(token, data) {
 }
 
 function deleteDocument(token, id) {
-  requireAdmin(token);
+  requirePermission(token, 'documents.delete');
   return deleteById('Documents', id);
 }
 
@@ -871,12 +904,12 @@ function listAnnouncements(token) {
 }
 
 function saveAnnouncement(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'content.write');
   return appendObj('Announcements', Object.assign({ id: 'an' + Date.now(), publishAt: new Date().toISOString() }, data));
 }
 
 function deleteAnnouncement(token, id) {
-  requireAdmin(token);
+  requirePermission(token, 'content.write');
   return deleteById('Announcements', id);
 }
 
@@ -886,12 +919,12 @@ function listActivities(token) {
 }
 
 function saveActivity(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'content.write');
   return appendObj('Activities', Object.assign({ id: 'ac' + Date.now(), status: 'PLANNED' }, data));
 }
 
 function deleteActivity(token, id) {
-  requireAdmin(token);
+  requirePermission(token, 'content.write');
   return deleteById('Activities', id);
 }
 
@@ -901,7 +934,7 @@ function listGallery(token) {
 }
 
 function saveGallery(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'content.write');
   let mediaUrl = data.imageUrl;
   if (mediaUrl && mediaUrl.indexOf('base64,') !== -1) {
     const parts = mediaUrl.split('base64,');
@@ -930,7 +963,7 @@ function saveGallery(token, data) {
 }
 
 function deleteGallery(token, id) {
-  requireAdmin(token);
+  requirePermission(token, 'content.write');
   return deleteById('Gallery', id);
 }
 
@@ -940,7 +973,7 @@ function listRonda(token) {
 }
 
 function saveRonda(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'ronda.write');
   return appendObj('Ronda', Object.assign({ id: 'r' + Date.now(), status: 'PLANNED' }, data));
 }
 
@@ -950,12 +983,12 @@ function listPlans(token) {
 }
 
 function savePlan(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'plans.write');
   return appendObj('Plans', Object.assign({ id: 'pl' + Date.now(), status: 'PLANNED' }, data));
 }
 
 function listUsers(token, filter) {
-  requireAdmin(token);
+  requirePermission(token, 'users.read');
   const rows = readAll('Users').map(function(u) {
     const c = Object.assign({}, u);
     delete c.password;
@@ -965,12 +998,12 @@ function listUsers(token, filter) {
 }
 
 function createUserByAdmin(token, data) {
-  const actor = requireAdmin(token);
+  const actor = requireAnyRole(token, ['SUPER_ADMIN','ADMIN']);
   if (readAll('Users').some(function(u) { return String(u.nik) === String(data.nik); })) {
     throw new Error('NIK sudah terdaftar.');
   }
   const requestedRole = String(data.role || 'WARGA').toUpperCase();
-  if (requestedRole !== 'WARGA' && actor.role !== 'SUPER_ADMIN') {
+  if (requestedRole !== 'WARGA' && String(actor.role).toUpperCase() !== 'SUPER_ADMIN') {
     throw new Error('Hanya Super Admin yang dapat membuat akun dengan peran pengurus.');
   }
   if (VALID_USER_ROLES.indexOf(requestedRole) === -1) throw new Error('Peran pengguna tidak valid.');
@@ -980,12 +1013,16 @@ function createUserByAdmin(token, data) {
 }
 
 function approveUser(token, id, action) {
-  requireAdmin(token);
+  requirePermission(token, 'users.approve');
+  const target = readAll('Users').find(function(u) { return String(u.id) === String(id); });
+  if (target && String(target.role).toUpperCase() === 'SUPER_ADMIN') throw new Error('Status Super Admin utama tidak dapat diubah melalui persetujuan warga.');
   return updateById('Users', id, { status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED' });
 }
 
 function changeUserStatus(token, id, status) {
-  requireAdmin(token);
+  requirePermission(token, 'users.status');
+  const target = readAll('Users').find(function(u) { return String(u.id) === String(id); });
+  if (target && String(target.role).toUpperCase() === 'SUPER_ADMIN') throw new Error('Akun Super Admin utama tidak dapat dinonaktifkan.');
   return updateById('Users', id, { status: status });
 }
 
@@ -1006,7 +1043,7 @@ function listDues(token) {
 }
 
 function saveDue(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'dues.write');
   const target = readAll('Users').find(function(u) { return u.id === data.userId; });
   const row = appendObj('Dues', Object.assign({ id: 'du' + Date.now(), name: target ? target.name : 'Warga' }, data));
   if (data.status === 'PAID') {
@@ -1021,17 +1058,19 @@ function saveDue(token, data) {
 }
 
 function listFinance(token) {
-  requireAuth(token);
+  requirePermission(token, 'finance.read');
   return readAll('Finance').reverse();
 }
 
 function saveFinance(token, data) {
-  requireAdmin(token);
+  requirePermission(token, 'finance.write');
   return appendObj('Finance', Object.assign({ id: 'fi' + Date.now() }, data));
 }
 
 function exportModule(token, modName) {
-  requireAdmin(token);
+  const actor = requireAuth(token);
+  const role = String(actor.role || '').toUpperCase() === 'PENGURUS' ? 'ADMIN' : String(actor.role || '').toUpperCase();
+  if (['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].indexOf(role) === -1) throw new Error('Akses ekspor laporan ditolak.');
   const map = {
     users: 'Users', letters: 'Letters', finance: 'Finance', dues: 'Dues',
     assets: 'Assets', borrowings: 'Borrowings', activities: 'Activities',
@@ -1059,12 +1098,12 @@ function exportModule(token, modName) {
 }
 
 function getSettings(token) {
-  requireAdmin(token);
+  requireAnyRole(token, ['SUPER_ADMIN','ADMIN']);
   return getSettingsMap();
 }
 
 function saveSettings(token, data) {
-  const admin = requireAdmin(token);
+  const admin = requireAnyRole(token, ['SUPER_ADMIN','ADMIN']);
   if (['SUPER_ADMIN', 'ADMIN'].indexOf(String(admin.role).toUpperCase()) === -1) throw new Error('Hanya Super Admin atau Admin yang dapat mengubah pengaturan.');
   const sh = getSheet('Settings');
   const values = sh.getDataRange().getValues();
