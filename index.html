@@ -41,35 +41,43 @@
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
-    function buildSignatureBlockHtml(s = {}, dateStr = null, docMeta = null) {
+    function buildSignatureBlockHtml(s = {}, dateStr = null, docMeta = null, letter = null) {
       const tgl = dateStr || new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      const ketua = s.chairmanName || 'Imam Abdillah';
       const nomor = docMeta?.nomor || 'DOC-RT01-RW04-' + Date.now().toString().slice(-6);
-      const jenis = docMeta?.jenis || 'Dokumen Resmi RT 01 RW 04';
-      const verifyPayload = `SAH|RT01/RW04 Dusun II Pegandekan|No:${nomor}|Perihal:${jenis}|Ketua:${ketua}|Tgl:${tgl}`;
+      const verifyUrl = letter?.id ? (window.location.origin + '/?verify=' + encodeURIComponent(letter.id)) : (window.location.origin + '/');
+      const readSignature = value => {
+        try { const x = typeof value === 'string' ? JSON.parse(value) : value; return x && x.name && x.signedAt ? x : null; } catch (_) { return null; }
+      };
+      const signatures = [
+        { value: readSignature(letter?.secretarySignature), title: 'Sekretaris RT' },
+        { value: readSignature(letter?.treasurerSignature), title: 'Bendahara RT' },
+        { value: readSignature(letter?.chairmanSignature), title: 'Ketua RT 01 RW 04' }
+      ].filter(x => x.value);
+      const signatureHtml = signatures.map(x => `
+        <div class="min-w-[105px] text-center">
+          <div class="font-bold">${esc(x.title)}</div>
+          <div class="my-1 text-[9px] text-emerald-700 font-semibold">✓ Disetujui secara elektronik</div>
+          <div class="font-bold underline uppercase">${esc(x.value.name)}</div>
+          <div class="text-[8px] text-slate-500">${esc(new Date(x.value.signedAt).toLocaleString('id-ID'))}</div>
+        </div>`).join('');
       return `
-        <div class="mt-8 flex justify-end">
+        <div class="mt-8 flex flex-col items-end gap-2">
           <div class="flex items-center gap-3.5 text-xs sm:text-sm leading-relaxed">
             <div class="flex flex-col items-center justify-center p-1.5 border border-slate-300 rounded-lg bg-white">
-              <div class="rt-qr-code w-16 h-16 flex items-center justify-center" data-qr="${esc(verifyPayload)}"></div>
-              <span class="text-[8px] font-sans font-bold text-slate-500 mt-1 tracking-tight">TTD DIGITAL</span>
+              <div class="rt-qr-code w-16 h-16 flex items-center justify-center" data-qr="${esc(verifyUrl)}"></div>
+              <span class="text-[8px] font-sans font-bold text-slate-500 mt-1 tracking-tight">VERIFIKASI SURAT</span>
             </div>
             <div class="w-56 text-center">
               <div>Pegandekan, ${esc(tgl)}</div>
-              <div class="font-bold">Ketua RT 01 RW 04 Dusun II</div>
-              <div class="my-1.5 h-14 flex flex-col items-center justify-center relative">
-                <div class="border-2 border-brand-700/70 text-brand-800/80 rounded-full px-2.5 py-0.5 text-[9px] font-sans font-extrabold uppercase tracking-widest -rotate-6 select-none">
-                  <i class="fa-solid fa-certificate mr-1"></i> TERVERIFIKASI RT 01
-                </div>
-                <div class="text-[8px] font-sans text-slate-400 mt-0.5">Scan QR Code untuk validasi</div>
-              </div>
-              <div class="font-bold underline uppercase">${esc(ketua)}</div>
+              <div class="font-bold">RT 01 RW 04 Dusun II</div>
+              <div class="my-1.5 text-[9px] text-slate-500">Pindai QR Code untuk memeriksa keaslian dan status surat.</div>
+              ${signatures.length ? '<div class="text-[8px] text-emerald-700 font-bold">PERSETUJUAN TERCATAT</div>' : '<div class="text-[8px] text-amber-700 font-bold">BELUM DITANDATANGANI</div>'}
             </div>
           </div>
+          ${signatureHtml ? `<div class="flex flex-wrap justify-end gap-5 mt-2">${signatureHtml}</div>` : ''}
         </div>
       `;
     }
-
     function renderCodesInPaper(container = document) {
       try {
         if (window.QRCode) {
@@ -417,7 +425,8 @@
     const isSuperAdmin = () => currentRole() === 'SUPER_ADMIN';
     const isAdmin = () => ['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].includes(currentRole());
     const canEditFinance = () => ['SUPER_ADMIN','ADMIN','BENDAHARA_RT'].includes(currentRole());
-    const canReviewLetters = () => ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].includes(currentRole());
+    const canReviewLetters = () => ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT','BENDAHARA_RT'].includes(currentRole());
+    const canProcessLetter = letter => { const role = currentRole(); const status = String(letter?.status || 'PENDING_SECRETARY'); return (role === 'SEKRETARIS_RT' && ['PENDING','PENDING_SECRETARY'].includes(status)) || (role === 'BENDAHARA_RT' && status === 'PENDING_TREASURER') || (role === 'KETUA_RT' && status === 'PENDING_CHAIRMAN'); };
     const canDirectApproveLetters = () => ['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole());
     const canManageOfficials = () => ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].includes(currentRole());
     const canDeleteDocuments = () => ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'].includes(currentRole());
@@ -1011,6 +1020,8 @@
     }
 
     async function boot() {
+      const verifyId = new URLSearchParams(window.location.search).get('verify');
+      if (verifyId) { await renderLetterVerification(verifyId); return; }
       try {
         state.publicData = await call('getPublicData', [], true);
         if (state.token) {
@@ -1029,6 +1040,41 @@
         await renderApp();
       } else {
         renderPublic();
+      }
+    }
+
+    async function renderLetterVerification(id) {
+      document.body.insertAdjacentHTML('beforeend', `
+        <div id="letterVerificationPage" class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-100 p-4 sm:p-8">
+          <div class="max-w-xl mx-auto bg-white rounded-2xl shadow-xl border border-slate-200 p-6 sm:p-8 mt-8">
+            <div class="text-center mb-6">
+              <div class="mx-auto w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-2xl"><i class="fa-solid fa-shield-check"></i></div>
+              <h1 class="text-xl font-black text-slate-900 mt-3">Verifikasi Surat RT</h1>
+              <p class="text-sm text-slate-500">RT 01 RW 04 Dusun II — Desa Pegandekan</p>
+            </div>
+            <div id="letterVerificationResult" class="text-sm text-slate-600 text-center py-8"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Memeriksa data surat...</div>
+            <div class="mt-6 text-center"><a href="/" class="inline-flex px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-bold">Kembali ke Portal RT</a></div>
+          </div>
+        </div>`);
+      const target = $('letterVerificationResult');
+      try {
+        const data = await call('getLetterVerification', [id], true);
+        if (!data || !data.letterNumber) throw new Error(data?.message || 'Data verifikasi tidak ditemukan.');
+        const sign = (label, value) => value ? `<div class="flex justify-between gap-3 border-b border-slate-100 py-2"><span class="text-slate-500">${label}</span><span class="text-right font-semibold text-slate-800">${esc(value.name)}<br><small class="font-normal text-slate-500">${esc(new Date(value.signedAt).toLocaleString('id-ID'))}</small></span></div>` : '';
+        target.innerHTML = `
+          <div class="mb-4 text-center"><span class="inline-flex px-3 py-1.5 rounded-full text-xs font-black ${data.valid ? 'bg-emerald-100 text-emerald-800' : data.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}">${esc(data.statusLabel)}</span></div>
+          <div class="space-y-2 text-left">
+            <div class="flex justify-between gap-3 py-2 border-b border-slate-100"><span class="text-slate-500">Nomor surat</span><strong class="text-right">${esc(data.letterNumber)}</strong></div>
+            <div class="flex justify-between gap-3 py-2 border-b border-slate-100"><span class="text-slate-500">Jenis surat</span><strong class="text-right">${esc(data.letterType)}</strong></div>
+            <div class="flex justify-between gap-3 py-2 border-b border-slate-100"><span class="text-slate-500">Tanggal pengajuan</span><strong class="text-right">${esc(data.createdAt ? new Date(data.createdAt).toLocaleDateString('id-ID') : '-')}</strong></div>
+            <h2 class="font-bold text-slate-800 pt-3">Riwayat persetujuan</h2>
+            ${sign('Sekretaris RT',data.signatures?.secretary)}
+            ${sign('Bendahara RT',data.signatures?.treasurer)}
+            ${sign('Ketua RT',data.signatures?.chairman)}
+          </div>
+          <p class="mt-5 text-xs text-slate-500 text-center">${esc(data.village)}. Halaman ini tidak menampilkan NIK, nomor KK, alamat lengkap, atau data pribadi pemohon.</p>`;
+      } catch (err) {
+        target.innerHTML = `<div class="text-rose-700 font-semibold"><i class="fa-solid fa-circle-exclamation mr-2"></i>${esc(err.message || 'Verifikasi gagal.')}</div>`;
       }
     }
 
@@ -1504,7 +1550,7 @@
         <p class="text-justify indent-8">
           Demikian surat pengantar ini dibuat dengan sebenarnya untuk dapat dipergunakan sebagaimana mestinya.
         </p>
-        ${buildSignatureBlockHtml(s, null, { nomor: letter.letterNumber, jenis: letter.type })}
+        ${buildSignatureBlockHtml(s, null, { nomor: letter.letterNumber, jenis: letter.type }, letter)}
       `;
     }
 
@@ -1890,8 +1936,8 @@
                   <button onclick="previewLetterPdfById('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold transition" title="Lihat, Print & Download PDF">
                     <i class="fa-solid fa-file-pdf mr-1"></i> View / PDF
                   </button>
-                  <button onclick="openReviewLetterModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold">ACC / Edit</button>
-                ` : `<span class="text-[11px] text-slate-400 italic">Menunggu cetak Admin RT</span>`}
+                  ${canProcessLetter(r) ? `<button onclick="openReviewLetterModal('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold">Tanda Tangani</button>` : `<span class="text-[11px] text-slate-500">${esc(r.note || 'Menunggu tahapan persetujuan berikutnya')}</span>`}
+                ` : `<span class="text-[11px] text-slate-400 italic">Menunggu proses pengurus RT</span>`}
               </td>
             </tr>`).join('')}</tbody>
           </table></div>` : emptyState('Belum ada surat pengantar yang dibuat.')}
@@ -2622,27 +2668,40 @@
 
     function openReviewLetterModal(id) {
       const l = (window._letters || []).find(x => x.id === id) || {};
-      const no = l.letterNumber && l.letterNumber !== '-' ? l.letterNumber : (String(Math.floor(10 + Math.random() * 89)).padStart(3, '0') + '/RT01-RW04/PGD/' + new Date().getFullYear());
-      openModal('<i class="fa-solid fa-stamp text-brand-600"></i> Terbitkan / Proses Surat Pengantar', `
-        <form onsubmit="submitReviewLetter(event,'${id}')" class="space-y-3">
-          <div><label class="block text-xs font-bold mb-1">Keputusan</label>
-            <select id="rlStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option value="APPROVED">Setujui & Terbitkan TTD Digital</option><option value="REJECTED">Tolak Pengajuan</option></select>
-          </div>
-          <div><label class="block text-xs font-bold mb-1">Nomor Surat RT</label><input id="rlNum" value="${esc(no)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"></div>
-          <div><label class="block text-xs font-bold mb-1">Catatan Pengurus</label><input id="rlNote" value="Disahkan Ketua RT 01 RW 04" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Keputusan</button>
-        </form>
+      const role = currentRole();
+      const step = role === 'SEKRETARIS_RT' ? 'Verifikasi administrasi oleh Sekretaris RT' : role === 'BENDAHARA_RT' ? 'Verifikasi keuangan oleh Bendahara RT' : 'Persetujuan akhir oleh Ketua RT';
+      const no = l.letterNumber || '-';
+      openModal('<i class="fa-solid fa-file-signature text-brand-600"></i> Persetujuan & Tanda Tangan Surat', `
+        <div class="space-y-3">
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sm font-semibold text-sky-900">${esc(step)}</div>
+          <div class="text-xs text-slate-600">Pemohon: <strong>${esc(l.userName || '-')}</strong><br>Jenis: <strong>${esc(l.type || '-')}</strong><br>Nomor: <strong>${esc(no)}</strong></div>
+          <form onsubmit="submitReviewLetter(event,'${id}')" class="space-y-3">
+            <div><label class="block text-xs font-bold mb-1">Catatan persetujuan</label><input id="rlNote" value="" placeholder="Catatan (opsional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="submit" data-decision="SIGN" class="py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">Tanda Tangani</button>
+              <button type="button" onclick="rejectLetter('${id}')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-sm">Tolak Surat</button>
+            </div>
+          </form>
+        </div>
       `, 'max-w-md');
     }
 
     async function submitReviewLetter(e, id) {
       e.preventDefault();
-      await call('reviewLetter', [state.token, id, $('rlStatus').value, $('rlNum').value, $('rlNote').value]);
+      await call('reviewLetter', [state.token, id, 'SIGN', '', $('rlNote').value]);
       closeModal();
-      toast('Status surat pengantar diperbarui');
-      if (state.page === 'dashboard') renderDashboard(); else pageLetters();
+      toast('Tanda tangan elektronik berhasil dicatat. Surat diteruskan ke tahap berikutnya.');
+      state.cache.letters = null;
+      await pageLetters();
     }
 
+    async function rejectLetter(id) {
+      await call('reviewLetter', [state.token, id, 'REJECTED', '', $('rlNote').value || 'Pengajuan ditolak']);
+      closeModal();
+      toast('Pengajuan surat ditolak.');
+      state.cache.letters = null;
+      await pageLetters();
+    }
     // =========================================================================
     // MODUL DOKUMEN, ASPIRASI, SOS, PENGUMUMAN, KEGIATAN, GALERI, RONDA, DLL
     // =========================================================================
