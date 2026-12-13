@@ -369,7 +369,7 @@ function requireSuperAdmin(token) {
  */
 function setSuperAdminUtama(nik) {
   const targetNik = String(nik || '').trim();
-  if (!/^\\d{16}$/.test(targetNik)) throw new Error('Masukkan NIK 16 digit yang benar.');
+  if (!/^\d{16}$/.test(targetNik)) throw new Error('Masukkan NIK 16 digit yang benar.');
   const sh = getSheet('Users');
   const users = readAll('Users');
   const matches = users.filter(function(u) { return String(u.nik).trim() === targetNik; });
