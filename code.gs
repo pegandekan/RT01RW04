@@ -965,11 +965,18 @@ function listUsers(token, filter) {
 }
 
 function createUserByAdmin(token, data) {
-  requireAdmin(token);
+  const actor = requireAdmin(token);
   if (readAll('Users').some(function(u) { return String(u.nik) === String(data.nik); })) {
     throw new Error('NIK sudah terdaftar.');
   }
-  return appendObj('Users', Object.assign({ id: 'u' + Date.now(), status: 'APPROVED', createdAt: new Date().toISOString() }, data));
+  const requestedRole = String(data.role || 'WARGA').toUpperCase();
+  if (requestedRole !== 'WARGA' && actor.role !== 'SUPER_ADMIN') {
+    throw new Error('Hanya Super Admin yang dapat membuat akun dengan peran pengurus.');
+  }
+  if (VALID_USER_ROLES.indexOf(requestedRole) === -1) throw new Error('Peran pengguna tidak valid.');
+  if (requestedRole === 'SUPER_ADMIN') throw new Error('Super Admin utama hanya dapat ditetapkan melalui prosedur aktivasi khusus.');
+  const payload = Object.assign({}, data, { role: requestedRole, id: 'u' + Date.now(), status: 'APPROVED', createdAt: new Date().toISOString() });
+  return appendObj('Users', payload);
 }
 
 function approveUser(token, id, action) {
@@ -1058,7 +1065,7 @@ function getSettings(token) {
 
 function saveSettings(token, data) {
   const admin = requireAdmin(token);
-  if (admin.role !== 'ADMIN') throw new Error('Hanya Ketua RT (ADMIN) yang dapat mengubah pengaturan.');
+  if (['SUPER_ADMIN', 'ADMIN'].indexOf(String(admin.role).toUpperCase()) === -1) throw new Error('Hanya Super Admin atau Admin yang dapat mengubah pengaturan.');
   const sh = getSheet('Settings');
   const values = sh.getDataRange().getValues();
   Object.keys(data).forEach(function(k) {
