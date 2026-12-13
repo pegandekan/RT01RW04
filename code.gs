@@ -781,17 +781,30 @@ function returnBorrowing(token, id) {
 }
 
 function listLetters(token) {
+  ensureLetterApprovalColumns();
   const u = requireAuth(token);
   const rows = readAll('Letters').reverse();
   return ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT','BENDAHARA_RT'].indexOf(String(u.role || '').toUpperCase()) !== -1 || String(u.role).toUpperCase() === 'PENGURUS' ? rows : rows.filter(function(l) { return l.userId === u.id; });
 }
 
+function ensureLetterApprovalColumns() {
+  const sh = getSheet('Letters');
+  const headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0];
+  ['requiresTreasurer', 'secretarySignature', 'treasurerSignature', 'chairmanSignature'].forEach(function(name) {
+    if (headers.indexOf(name) === -1) {
+      const col = sh.getLastColumn() + 1;
+      sh.getRange(1, col).setValue(name).setFontWeight('bold').setBackground('#087b5a').setFontColor('#ffffff');
+    }
+  });
+}
+
 function letterNeedsTreasurer(data) {
   const text = String((data && data.type) || '') + ' ' + String((data && data.purpose) || '');
-  return /keuangan|kas|iuran|pembayaran|dana|anggaran|bantuan|penerimaan|pengeluaran|bendahara|transaksi|biaya/i.test(text);
+  return /keuangan|kas|iuran|pembayaran|dana|anggaran|bantuan|penerimaan|pengeluaran|bendahara|transaksi|biaya|modal|pinjaman|rekening|pencairan|sumbangan|donasi|hibah|pajak|tagihan|utang|piutang/i.test(text);
 }
 
 function submitLetter(token, data) {
+  ensureLetterApprovalColumns();
   const u = requireAuth(token);
   const existing = readAll('Letters');
   const romawi = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][new Date().getMonth()];
@@ -832,6 +845,7 @@ function updateLetterDriveUrl(token, id, driveUrl) {
 }
 
 function reviewLetter(token, id, decision, letterNumber, note) {
+  ensureLetterApprovalColumns();
   const u = requireAuth(token);
   const role = String(u.role || 'WARGA').toUpperCase();
   const rows = readAll('Letters');
@@ -892,6 +906,7 @@ function parseLetterSignature(value) {
 }
 
 function getLetterVerification(id) {
+  ensureLetterApprovalColumns();
   const letter = readAll('Letters').find(function(x) { return String(x.id) === String(id); });
   if (!letter) return { valid: false, message: 'Nomor verifikasi tidak ditemukan.' };
   const status = String(letter.status || 'PENDING');
