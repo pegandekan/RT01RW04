@@ -29,7 +29,8 @@ const SHEETS_SCHEMA = {
   Dues: ['id', 'userId', 'name', 'month', 'year', 'amount', 'status', 'paidAt', 'method'],
   Finance: ['id', 'type', 'category', 'description', 'amount', 'date', 'method', 'reference'],
   Plans: ['id', 'type', 'title', 'date', 'time', 'location', 'budget', 'description', 'status'],
-  Notifications: ['id', 'userId', 'title', 'message', 'read', 'createdAt']
+  Notifications: ['id', 'userId', 'title', 'message', 'read', 'createdAt'],
+  Reports: ['id','type','title','period','status','createdAt','createdBy','reviewNote','secretarySignature','treasurerSignature','chairmanSignature','snapshot','publicSummary','pdfUrl','publishedAt']
 };
 
 function setupDatabase() {
@@ -231,6 +232,11 @@ function handleApiRequest(action, args) {
     saveDue: saveDue,
     listFinance: listFinance,
     saveFinance: saveFinance,
+    createReport: createReport,
+    listReports: listReports,
+    reviewReport: reviewReport,
+    attachReportPdf: attachReportPdf,
+    getReportPublicDetail: getReportPublicDetail,
     exportModule: exportModule,
     getSettings: getSettings,
     saveSettings: saveSettings,
@@ -454,6 +460,7 @@ function getPublicData() {
     ronda: ronda,
     assets: assets,
     plans: plans,
+    reports: readAll('Reports').filter(function(r) { return String(r.status) === 'PUBLISHED'; }).map(function(r) { return publicReportShape(r); }).reverse(),
     stats: {
       residents: users.filter(function(u) { return u.status === 'APPROVED'; }).length,
       activities: activities.length,
@@ -1207,6 +1214,150 @@ function listFinance(token) {
 function saveFinance(token, data) {
   requirePermission(token, 'finance.write');
   return appendObj('Finance', Object.assign({ id: 'fi' + Date.now() }, data));
+}
+
+function reportRole(token) {
+  return requireAnyRole(token, ['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT','BENDAHARA_RT']);
+}
+
+function createReport(token, type, period) {
+  const actor = reportRole(token);
+  const reportType = String(type || '').toUpperCase();
+  if (['ASSETS','FINANCE','DUES','ACTIVITIES'].indexOf(reportType) === -1) throw new Error('Jenis laporan tidak valid.');
+  const selectedPeriod = String(period || '').trim();
+  if (!/^\\d{4}(-\\d{2})?$/.test(selectedPeriod)) throw new Error('Periode harus berformat YYYY atau YYYY-MM.');
+  const settings = getSettingsMap();
+  let rows = [];
+  let title = '';
+  let publicSummary = {};
+  if (reportType === 'ASSETS') {
+    rows = readAll('Assets').filter(function(x) { return String(x.status || 'ACTIVE') === 'ACTIVE'; });
+    title = 'Laporan Inventaris Aset RT';
+    const totalValue = rows.reduce(function(a, x) { return a + Number(x.estimatedValue || 0) * Math.max(1, Number(x.quantity || 1)); }, 0);
+    publicSummary = { totalItems: rows.reduce(function(a, x) { return a + Number(x.quantity || 0); }, 0), assetTypes: rows.length, estimatedValue: totalValue };
+  } else if (reportType === 'FINANCE') {
+    rows = readAll('Finance').filter(function(x) { return String(x.date || '').slice(0, selectedPeriod.length) === selectedPeriod; });
+    title = 'Laporan Keuangan Kas RT';
+    const income = rows.filter(function(x) { return String(x.type).toUpperCase() === 'INCOME'; }).reduce(function(a, x) { return a + Number(x.amount || 0); }, 0);
+    const expense = rows.filter(function(x) { return String(x.type).toUpperCase() === 'EXPENSE'; }).reduce(function(a, x) { return a + Number(x.amount || 0); }, 0);
+    publicSummary = { transactionCount: rows.length, income: income, expense: expense, balance: income - expense };
+  } else if (reportType === 'DUES') {
+    rows = readAll('Dues').filter(function(x) { return (String(x.year) + '-' + String(('0' + (['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'].indexOf(String(x.month)) + 1)).slice(-2)) === selectedPeriod) || (String(x.year) === selectedPeriod && selectedPeriod.length === 4); });
+    title = 'Laporan Rekapitulasi Iuran Warga';
+    const paid = rows.filter(function(x) { return String(x.status).toUpperCase() === 'PAID'; });
+    publicSummary = { householdRecords: rows.length, paidCount: paid.length, unpaidCount: rows.length - paid.length, collected: paid.reduce(function(a, x) { return a + Number(x.amount || 0); }, 0) };
+  } else {
+    rows = readAll('Activities').filter(function(x) { return String(x.date || '').slice(0, selectedPeriod.length) === selectedPeriod; });
+    title = 'Laporan Kegiatan Lingkungan RT';
+    publicSummary = { activityCount: rows.length };
+  }
+  if (!rows.length) throw new Error('Tidak ada data untuk jenis laporan dan periode yang dipilih.');
+  const reportId = 'rp' + Date.now() + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  const snapshot = { rows: rows, settings: { appName: settings.appName || 'PORTAL RT 01 RW 04', rt: settings.rt || 'RT 01 / RW 04 Dusun II', village: settings.village || 'Desa Pegandekan, Kecamatan Kemangkon, Kabupaten Purbalingga' } };
+  const requiresTreasurer = reportType === 'FINANCE' || reportType === 'DUES';
+  const report = {
+    id: reportId, type: reportType, title: title, period: selectedPeriod,
+    status: 'PENDING_SECRETARY', createdAt: new Date().toISOString(),
+    createdBy: actor.name || actor.id, reviewNote: 'Menunggu pemeriksaan Sekretaris RT',
+    secretarySignature: '', treasurerSignature: '', chairmanSignature: '',
+    snapshot: JSON.stringify(snapshot), publicSummary: JSON.stringify(publicSummary),
+    pdfUrl: '', publishedAt: ''
+  };
+  appendObj('Reports', report);
+  return publicReportShape(report);
+}
+
+function listReports(token) {
+  reportRole(token);
+  return readAll('Reports').reverse().map(function(r) {
+    const out = publicReportShape(r);
+    out.reviewNote = r.reviewNote || '';
+    out.signatures = {
+      secretary: parseLetterSignature(r.secretarySignature),
+      treasurer: parseLetterSignature(r.treasurerSignature),
+      chairman: parseLetterSignature(r.chairmanSignature)
+    };
+    return out;
+  });
+}
+
+function reviewReport(token, id, decision, note) {
+  const actor = requireAuth(token);
+  const role = String(actor.role || 'WARGA').toUpperCase();
+  const report = readAll('Reports').find(function(r) { return String(r.id) === String(id); });
+  if (!report) throw new Error('Laporan tidak ditemukan.');
+  if (['PUBLISHED','REJECTED'].indexOf(String(report.status)) !== -1) throw new Error('Laporan telah selesai diproses.');
+  const status = String(report.status || 'PENDING_SECRETARY');
+  const needsTreasurer = ['FINANCE','DUES'].indexOf(String(report.type)) !== -1;
+  const action = String(decision || '').toUpperCase();
+  const stamp = JSON.stringify({ userId: actor.id, name: actor.name || 'Pengurus', role: role, signedAt: new Date().toISOString() });
+  let next = status;
+  let message = note || '';
+  if (action === 'REJECTED') {
+    const allowed = (role === 'SEKRETARIS_RT' && status === 'PENDING_SECRETARY') ||
+      (role === 'BENDAHARA_RT' && needsTreasurer && status === 'PENDING_TREASURER') ||
+      (role === 'KETUA_RT' && status === 'PENDING_CHAIRMAN');
+    if (!allowed) throw new Error('Anda tidak berwenang menolak laporan pada tahap ini.');
+    next = 'REJECTED';
+    message = note || 'Laporan ditolak oleh ' + role;
+  } else if (action === 'SIGN') {
+    if (role === 'SEKRETARIS_RT' && status === 'PENDING_SECRETARY') {
+      updateById('Reports', id, { secretarySignature: stamp });
+      next = needsTreasurer ? 'PENDING_TREASURER' : 'PENDING_CHAIRMAN';
+      message = needsTreasurer ? 'Diperiksa Sekretaris; menunggu Bendahara RT' : 'Diperiksa Sekretaris; menunggu persetujuan Ketua RT';
+    } else if (role === 'BENDAHARA_RT' && needsTreasurer && status === 'PENDING_TREASURER') {
+      updateById('Reports', id, { treasurerSignature: stamp });
+      next = 'PENDING_CHAIRMAN';
+      message = 'Diperiksa Bendahara; menunggu persetujuan Ketua RT';
+    } else if (role === 'KETUA_RT' && status === 'PENDING_CHAIRMAN') {
+      updateById('Reports', id, { chairmanSignature: stamp });
+      next = 'APPROVED_WAITING_PDF';
+      message = 'Disetujui Ketua RT; menunggu pembuatan dan pengarsipan PDF final';
+    } else {
+      throw new Error('Tahap pengesahan belum menjadi kewenangan jabatan Anda.');
+    }
+  } else {
+    throw new Error('Keputusan laporan tidak dikenal.');
+  }
+  updateById('Reports', id, { status: next, reviewNote: message });
+  return { id: id, status: next, reviewNote: message };
+}
+
+function attachReportPdf(token, id, dataUrl) {
+  requireAnyRole(token, ['SUPER_ADMIN','ADMIN','KETUA_RT']);
+  const report = readAll('Reports').find(function(r) { return String(r.id) === String(id); });
+  if (!report) throw new Error('Laporan tidak ditemukan.');
+  if (String(report.status) !== 'APPROVED_WAITING_PDF') throw new Error('PDF hanya dapat diarsipkan setelah persetujuan Ketua RT.');
+  if (!/^data:application\\/pdf;base64,/.test(String(dataUrl || ''))) throw new Error('Berkas harus berupa PDF yang valid.');
+  const snapshot = JSON.parse(report.snapshot || '{}');
+  const fileName = 'Laporan_RT01_' + report.type + '_' + report.period + '_' + report.id + '.pdf';
+  const url = saveBase64ToDrive(dataUrl, fileName, 'application/pdf');
+  if (!url || url === '#') throw new Error('Google Drive tidak mengembalikan tautan PDF.');
+  updateById('Reports', id, { pdfUrl: url, status: 'PUBLISHED', publishedAt: new Date().toISOString(), reviewNote: 'Disahkan, PDF tersimpan di Google Drive, dan diterbitkan pada portal warga.' });
+  return { id: id, url: url, status: 'PUBLISHED' };
+}
+
+function publicReportShape(report) {
+  let summary = {};
+  try { summary = typeof report.publicSummary === 'string' ? JSON.parse(report.publicSummary || '{}') : (report.publicSummary || {}); } catch (err) {}
+  return {
+    id: String(report.id || ''), type: String(report.type || ''), title: String(report.title || ''),
+    period: String(report.period || ''), status: String(report.status || ''),
+    createdAt: String(report.createdAt || ''), publishedAt: String(report.publishedAt || ''),
+    publicSummary: summary, pdfUrl: String(report.pdfUrl || '')
+  };
+}
+
+function getReportPublicDetail(id) {
+  const report = readAll('Reports').find(function(r) { return String(r.id) === String(id) && String(r.status) === 'PUBLISHED'; });
+  if (!report) throw new Error('Laporan publik tidak ditemukan atau belum diterbitkan.');
+  const shape = publicReportShape(report);
+  shape.signatures = {
+    secretary: parseLetterSignature(report.secretarySignature),
+    treasurer: parseLetterSignature(report.treasurerSignature),
+    chairman: parseLetterSignature(report.chairmanSignature)
+  };
+  return shape;
 }
 
 function exportModule(token, modName) {
