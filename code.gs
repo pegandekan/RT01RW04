@@ -1122,9 +1122,12 @@ function listUsers(token, filter) {
 }
 
 function updateResidentData(token, id, data) {
-  requireAnyRole(token, ['SUPER_ADMIN','ADMIN']);
+  const actor = requireAnyRole(token, ['SUPER_ADMIN','ADMIN','KETUA_RT']);
   const target = readAll('Users').find(function(u) { return String(u.id) === String(id); });
   if (!target) throw new Error('Data warga tidak ditemukan.');
+  if (String(actor.role).toUpperCase() === 'KETUA_RT' && String(target.role).toUpperCase() !== 'WARGA') {
+    throw new Error('Ketua RT hanya dapat mengedit data akun warga, bukan akun pengurus atau administrator.');
+  }
   const input = data || {};
   const allowedFields = ['nik','name','birthPlaceDate','gender','religion','job','phone','email','address','kkNumber','houseBlock'];
   const updates = {};
