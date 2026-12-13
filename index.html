@@ -437,7 +437,7 @@
     const canReviewBorrowings = () => ['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole());
     const canManageAssets = () => ['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole());
     const canOpenPage = (page) => {
-      const access = { users:['SUPER_ADMIN','ADMIN','KETUA_RT'], assets:['SUPER_ADMIN','ADMIN','KETUA_RT'], dues:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], finance:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], reports:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'], settings:['SUPER_ADMIN','ADMIN'] };
+      const access = { users:['SUPER_ADMIN','ADMIN','KETUA_RT'], assets:['SUPER_ADMIN','ADMIN','KETUA_RT'], dues:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], finance:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], reports:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT'], settings:['SUPER_ADMIN','ADMIN'] };
       return !access[page] || access[page].includes(currentRole());
     };
 
@@ -3660,7 +3660,7 @@
         const summary = r.publicSummary || {};
         let body = '';
         if (r.type === 'ASSETS') {
-          body = `<table class="w-full border-collapse text-xs"><thead><tr><th class="border p-2">No</th><th class="border p-2">Kode</th><th class="border p-2">Nama Aset</th><th class="border p-2">Jumlah</th><th class="border p-2">Kondisi</th><th class="border p-2">Nilai Estimasi</th></tr></thead><tbody>${rows.map((x,i)=>`<tr><td class="border p-2 text-center">${i+1}</td><td class="border p-2">${esc(x.code)}</td><td class="border p-2">${esc(x.name)}<br><small>${esc(x.location || '')}</small></td><td class="border p-2 text-center">${Number(x.quantity || 0)}</td><td class="border p-2">${esc(x.condition || '-')}</td><td class="border p-2 text-right">${fmtMoney(Number(x.estimatedValue || 0) * Math.max(1,Number(x.quantity || 1)))}</td></tr>`).join('')}</tbody></table><p class="font-bold text-right mt-3">Total nilai estimasi: ${fmtMoney(summary.estimatedValue || 0)}</p>`;
+          body = `<table class="w-full border-collapse text-xs"><thead><tr><th class="border p-2">No</th><th class="border p-2">Kode</th><th class="border p-2">Nama Aset</th><th class="border p-2">Jumlah</th><th class="border p-2">Kondisi</th><th class="border p-2">Nilai Estimasi</th></tr></thead><tbody>${rows.map((x,i)=>`<tr><td class="border p-2 text-center">${i+1}</td><td class="border p-2">${esc(x.code)}</td><td class="border p-2">${esc(x.name)}<br><small>${esc(x.location || '')}</small></td><td class="border p-2 text-center">${Number(x.quantity || 0)}</td><td class="border p-2">${esc(x.condition || '-')}</td><td class="border p-2 text-right">${fmtMoney(Number(x.estimatedValue || 0))}</td></tr>`).join('')}</tbody></table><p class="font-bold text-right mt-3">Total nilai estimasi: ${fmtMoney(summary.estimatedValue || 0)}</p>`;
         } else if (r.type === 'FINANCE') {
           const byCat = {};
           rows.forEach(x => { const key = String(x.category || 'Lainnya'); if (!byCat[key]) byCat[key] = {income:0,expense:0}; if (String(x.type).toUpperCase()==='INCOME') byCat[key].income += Number(x.amount || 0); else byCat[key].expense += Number(x.amount || 0); });
