@@ -3635,7 +3635,7 @@
                     <div class="text-[11px] text-slate-600 mt-1">${esc(r.reviewNote || '')}</div>
                   </div>
                   <div class="flex flex-wrap gap-2 shrink-0">
-                    ${canSign ? `<button onclick="signReport('${r.id}')" class="px-3 py-2 rounded-lg bg-brand-700 text-white text-xs font-bold"><i class="fa-solid fa-signature mr-1"></i> Tanda Tangani</button>` : ''}
+                    ${canSign ? `<button onclick="previewReport('${r.id}')" class="px-3 py-2 rounded-lg bg-brand-700 text-white text-xs font-bold"><i class="fa-solid fa-eye mr-1"></i> Preview & Tanda Tangani</button>` : ''}
                     ${canArchive ? `<button onclick="archiveReportPdf('${r.id}')" class="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold"><i class="fa-solid fa-file-pdf mr-1"></i> Buat PDF & Terbitkan</button>` : ''}
                     ${r.status === 'PUBLISHED' && r.pdfUrl ? `<a href="${esc(r.pdfUrl)}" target="_blank" rel="noopener" class="px-3 py-2 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold"><i class="fa-solid fa-download mr-1"></i> PDF</a>` : ''}
                     ${r.status === 'PUBLISHED' ? `<button onclick="showReportVerification('${r.id}')" class="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Verifikasi</button>` : ''}
@@ -3676,8 +3676,13 @@
       } catch (err) { toast(err.message || 'Gagal membuat laporan.', true); }
     }
 
+    async function previewReport(id) {
+      try { await archiveReportPdf(id, true); }
+      catch (err) { toast(err.message || 'Preview laporan gagal dibuka.', true); }
+    }
+
     async function signReport(id) {
-      if (!confirm('Tanda tangani dan teruskan laporan ke tahap pengesahan berikutnya?')) return;
+      if (!confirm('Apakah laporan sudah diperiksa dan benar-benar siap Anda tanda tangani?')) return;
       try {
         const result = await call('reviewReport', [state.token, id, 'SIGN', ''], true);
         if (result && result.status === 'APPROVED_WAITING_PDF') {
@@ -3700,8 +3705,8 @@
       } catch (err) { toast(err.message || 'Gagal menolak laporan.', true); }
     }
 
-    async function archiveReportPdf(id) {
-      if (!window.html2pdf) return toast('Mesin PDF belum termuat. Muat ulang halaman.', true);
+    async function archiveReportPdf(id, previewOnly = false) {
+      if (!previewOnly && !window.html2pdf) return toast('Mesin PDF belum termuat. Muat ulang halaman.', true);
       let container;
       try {
         const draft = await call('getReportDraft', [state.token, id], true);
@@ -3727,6 +3732,10 @@
           ? `<div class="grid grid-cols-3 gap-4 mt-10 text-xs">${signHtml('Sekretaris RT',sig.secretary)}${signHtml('Bendahara RT',sig.treasurer)}${signHtml('Ketua RT',sig.chairman)}</div>`
           : `<div class="grid grid-cols-2 gap-8 mt-10 text-xs">${signHtml('Sekretaris RT',sig.secretary)}${signHtml('Ketua RT',sig.chairman)}</div>`;
         const paper = `<div style="font-family:'Times New Roman',serif;color:#0f172a;padding:10mm;background:#fff;width:190mm;">${buildKopSuratHtml(snap.settings || {})}<div class="text-center my-5"><h2 class="font-bold underline uppercase">${esc(r.title)}</h2><p class="text-xs">Periode: ${esc(r.period)} · Nomor arsip: ${esc(r.id)}</p></div>${body}<p class="text-[10px] text-slate-500 mt-6">Dokumen resmi RT 01 RW 04 Dusun II Desa Pegandekan. Verifikasi: ${esc(r.id)}</p>${sigs}</div>`;
+        if (previewOnly) {
+          openModal('Preview ' + r.title, '<div class="max-h-[70vh] overflow-auto rounded-xl border bg-slate-100 p-3"><div class="mx-auto shadow-lg" style="width:190mm;max-width:100%;">' + paper + '</div></div><div class="flex justify-end gap-2 mt-3"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border text-xs font-bold">Kembali</button><button type="button" onclick="closeModal();signReport(\'' + id + '\')" class="px-4 py-2 rounded-lg bg-brand-700 text-white text-xs font-bold"><i class="fa-solid fa-signature mr-1"></i> Setujui & Tanda Tangani</button></div>', 'max-w-5xl');
+          return;
+        }
         container = document.createElement('div');
         container.style.position = 'fixed'; container.style.left = '-10000px'; container.style.top = '0'; container.style.width = '210mm';
         container.innerHTML = paper; document.body.appendChild(container);
