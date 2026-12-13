@@ -2323,7 +2323,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="go('letters')" class="px-4 py-2.5 rounded-xl bg-white text-brand-800 font-extrabold text-xs shadow-xs"><i class="fa-solid fa-file-signature mr-1"></i> Generator Surat</button>
-              ${admin ? `<button onclick="previewAssetReportPdf()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Laporan Aset PDF</button>` : `<button onclick="go('borrowings')" class="px-4 py-2.5 rounded-xl bg-brand-900/50 border border-white/20 text-white font-bold text-xs"><i class="fa-solid fa-boxes-packing mr-1"></i> Pinjam Aset</button>`}
+              ${admin ? `<button onclick="go('reports')" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Laporan Aset PDF</button>` : `<button onclick="go('borrowings')" class="px-4 py-2.5 rounded-xl bg-brand-900/50 border border-white/20 text-white font-bold text-xs"><i class="fa-solid fa-boxes-packing mr-1"></i> Pinjam Aset</button>`}
             </div>
           </div>
 
@@ -3377,7 +3377,7 @@
           <div class="flex flex-wrap justify-between items-center gap-2">
             <p class="text-xs text-slate-500">Kelola inventaris aset & cetak laporan resmi berkop surat RT 01 RW 04.</p>
             <div class="flex gap-2">
-              <button onclick="previewAssetReportPdf()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Laporan Aset PDF</button>
+              <button onclick="go('reports')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Laporan Aset PDF</button>
               <button onclick="openAssetModal()" class="px-3.5 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-plus mr-1"></i> Tambah Aset</button>
             </div>
           </div>
@@ -3429,7 +3429,7 @@
           <div class="flex flex-wrap justify-between items-center gap-2">
             <p class="text-xs text-slate-500">Pencatatan iuran bulanan warga dilengkapi Struk Barcode Terverifikasi & Surat Rekapitulasi Berkopsurat.</p>
             <div class="flex flex-wrap gap-2">
-              <button onclick="previewDuesRecapPdf()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Surat Rekap Iuran PDF</button>
+              <button onclick="go('reports')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Surat Rekap Iuran PDF</button>
               ${canEditFinance() ? '<button onclick="openDueModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-plus mr-1"></i> Catat Iuran</button>' : ''}
             </div>
           </div>
@@ -3493,7 +3493,7 @@
             <div class="flex flex-wrap justify-between items-center gap-2">
               <h3 class="font-bold text-sm">Mutasi Buku Kas RT 01</h3>
               <div class="flex flex-wrap gap-2">
-                <button onclick="previewFinanceReportPdf()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Surat Laporan Keuangan PDF</button>
+                <button onclick="go('reports')" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs"><i class="fa-solid fa-file-pdf mr-1"></i> Surat Laporan Keuangan PDF</button>
                 ${canEditFinance() ? '<button onclick="openFinanceModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"><i class="fa-solid fa-plus mr-1"></i> Catat Transaksi</button>' : ''}
               </div>
             </div>
@@ -3557,7 +3557,8 @@
                 <h3 class="font-black text-brand-950 text-base">Pusat Laporan dan Dokumen RT</h3>
                 <p class="text-xs text-slate-600 mt-1 max-w-2xl">Buat laporan berdasarkan data sistem, lakukan pemeriksaan dan pengesahan berjenjang, arsipkan PDF ke Google Drive, lalu terbitkan untuk warga.</p>
               </div>
-              ${canCreate ? '<button onclick="openCreateReportModal()" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold"><i class="fa-solid fa-file-circle-plus mr-1"></i> Buat Laporan</button>' : ''}
+              ${canCreate ? '<button onclick="openCreateReportModal()" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold"><i class="fa-solid fa-file-circle-plus mr-1"></i> Buat Laporan</button>
+              <button onclick="go('letters')" class="px-4 py-2.5 rounded-xl bg-white border border-brand-200 text-brand-800 text-xs font-bold"><i class="fa-solid fa-file-signature mr-1"></i> Generator Surat</button>' : ''}
             </div>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-4">
               <div class="bg-white rounded-xl border p-3"><div class="text-[10px] text-slate-500">Menunggu</div><div class="text-xl font-black">${rows.filter(r => r.status.startsWith('PENDING')).length}</div></div>
