@@ -413,7 +413,13 @@
       localStorage.removeItem('rt_user');
     }
 
-    const isAdmin = () => state.user && ['ADMIN', 'PENGURUS'].includes(state.user.role);
+    const currentRole = () => String(state.user?.role || 'WARGA').toUpperCase() === 'PENGURUS' ? 'ADMIN' : String(state.user?.role || 'WARGA').toUpperCase();
+    const isSuperAdmin = () => currentRole() === 'SUPER_ADMIN';
+    const isAdmin = () => ['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].includes(currentRole());
+    const canOpenPage = (page) => {
+      const access = { users:['SUPER_ADMIN','ADMIN','KETUA_RT'], assets:['SUPER_ADMIN','ADMIN','KETUA_RT'], dues:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], finance:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT'], reports:['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'], settings:['SUPER_ADMIN','ADMIN'], announcements:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], activities:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], gallery:['SUPER_ADMIN','ADMIN','MODERATOR','SEKRETARIS_RT'], letters:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], documents:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], feedback:['SUPER_ADMIN','ADMIN','MODERATOR','KETUA_RT'], sos:['SUPER_ADMIN','ADMIN','KETUA_RT'], ronda:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], plans:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'], officials:['SUPER_ADMIN','ADMIN','KETUA_RT','SEKRETARIS_RT'] };
+      return !access[page] || access[page].includes(currentRole());
+    };
 
     // =========================================================================
     // STANDALONE DATABASE (RT 01 RW 04 DUSUN II DESA PEGANDEKAN)
@@ -2095,17 +2101,15 @@
         { id: 'profile', icon: 'fa-user-gear', label: 'Profil Saya' }
       ];
 
-      if (admin) {
-        navItems.push(
-          { divider: 'Manajemen Pengurus RT' },
-          { id: 'users', icon: 'fa-users-gear', label: 'Data & ACC Warga' },
-          { id: 'assets', icon: 'fa-warehouse', label: 'Inventaris & PDF Aset' },
-          { id: 'dues', icon: 'fa-money-bill-wave', label: 'Iuran Kas Warga' },
-          { id: 'finance', icon: 'fa-book-open', label: 'Buku Kas Umum' },
-          { id: 'reports', icon: 'fa-file-csv', label: 'Laporan & Export' },
-          { id: 'settings', icon: 'fa-sliders', label: 'Pengaturan Wilayah' }
-        );
-      }
+      const roleMenus = [
+        { id: 'users', icon: 'fa-users-gear', label: 'Data & ACC Warga' },
+        { id: 'assets', icon: 'fa-warehouse', label: 'Inventaris & PDF Aset' },
+        { id: 'dues', icon: 'fa-money-bill-wave', label: 'Iuran Kas Warga' },
+        { id: 'finance', icon: 'fa-book-open', label: 'Buku Kas Umum' },
+        { id: 'reports', icon: 'fa-file-csv', label: 'Laporan & Export' },
+        { id: 'settings', icon: 'fa-sliders', label: 'Pengaturan Wilayah' }
+      ].filter(item => canOpenPage(item.id));
+      if (roleMenus.length) navItems.push({ divider: 'Menu Pengelolaan RT' }, ...roleMenus);
 
       $('root').innerHTML = `
         <div class="min-h-screen flex bg-slate-50">
@@ -2228,6 +2232,7 @@
         assets: pageAssets, dues: pageDues, finance: pageFinance,
         reports: pageReports, settings: pageSettings, notifications: pageNotifications
       };
+      if (!canOpenPage(state.page)) { toast('Akses menu ini tidak tersedia untuk jabatan Anda.', true); state.page = 'dashboard'; return renderDashboard(); }
       if (handlers[state.page]) await handlers[state.page]();
     }
 
@@ -3155,7 +3160,7 @@
     // HALAMAN KHUSUS ADMIN / PENGURUS RT
     // =========================================================================
     async function pageUsers() {
-      if (!isAdmin()) return go('dashboard');
+      if (!['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole())) return go('dashboard');
       const rows = await call('listUsers', [state.token, {}], true);
       $('pageBody').innerHTML = `
         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 space-y-4">
@@ -3169,12 +3174,14 @@
               <td class="p-3 font-bold">${esc(u.name)}<div class="font-normal text-slate-400">${esc(u.houseBlock || u.address)}</div></td>
               <td class="p-3 font-mono">${esc(u.nik)}<div class="text-slate-400">KK: ${esc(u.kkNumber || '-')}</div></td>
               <td class="p-3">${esc(u.phone)}<div class="text-slate-400">${esc(u.email || '-')}</div></td>
-              <td class="p-3">${badge(u.role)}</td>
+              <td class="p-3">
+                ${isSuperAdmin() && u.role !== 'SUPER_ADMIN' ? `<select onchange="changeUserRoleAction('${u.id}',this.value)" class="border rounded-lg px-2 py-1 text-[11px] bg-white">${['WARGA','ADMIN','MODERATOR','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].map(r=>`<option value="${r}" ${String(u.role).toUpperCase()===r?'selected':''}>${r}</option>`).join('')}</select>` : badge(u.role)}
+              </td>
               <td class="p-3">${badge(u.status)}</td>
               <td class="p-3 space-x-1 whitespace-nowrap">
                 ${u.status === 'PENDING' ? `<button onclick="approveUserAction('${u.id}','APPROVE')" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold">ACC</button><button onclick="approveUserAction('${u.id}','REJECT')" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold">Tolak</button>` : ''}
-                ${u.status === 'APPROVED' && u.role !== 'ADMIN' ? `<button onclick="toggleUserStatusAction('${u.id}','SUSPENDED')" class="px-2.5 py-1 rounded bg-amber-100 text-amber-800 font-bold">Nonaktifkan</button>` : ''}
-                ${u.status === 'SUSPENDED' ? `<button onclick="toggleUserStatusAction('${u.id}','APPROVED')" class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 font-bold">Aktifkan</button>` : ''}
+                ${u.status === 'APPROVED' && u.role !== 'SUPER_ADMIN' ? `<button onclick="toggleUserStatusAction('${u.id}','SUSPENDED')" class="px-2.5 py-1 rounded bg-amber-100 text-amber-800 font-bold">Nonaktifkan</button>` : ''}
+                ${u.status === 'SUSPENDED' && u.role !== 'SUPER_ADMIN' ? `<button onclick="toggleUserStatusAction('${u.id}','APPROVED')" class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 font-bold">Aktifkan</button>` : ''}
               </td>
             </tr>`).join('')}</tbody>
           </table></div>
@@ -3193,7 +3200,7 @@
             <div><label class="block text-xs font-bold mb-1">No. HP</label><input id="cuPhone" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
           </div>
           <div class="grid grid-cols-2 gap-3">
-            <div><label class="block text-xs font-bold mb-1">Role</label><select id="cuRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option value="WARGA">WARGA</option><option value="PENGURUS">PENGURUS</option></select></div>
+            <div><label class="block text-xs font-bold mb-1">Role</label><select id="cuRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"><option value="WARGA">WARGA</option>${isSuperAdmin() ? ['ADMIN','MODERATOR','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].map(r=>`<option value="${r}">${r}</option>`).join('') : ''} </select></div>
             <div><label class="block text-xs font-bold mb-1">Password Awal</label><input id="cuPass" value="123" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
           </div>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm">Simpan Data Warga</button>
@@ -3209,6 +3216,13 @@
       pageUsers();
     }
 
+    async function changeUserRoleAction(id, role) {
+      if (!isSuperAdmin()) return toast('Hanya Super Admin yang dapat mengubah jabatan.', true);
+      if (!confirm('Ubah jabatan akun ini menjadi ' + role + '?')) { pageUsers(); return; }
+      await call('changeUserRole', [state.token, id, role]);
+      toast('Jabatan pengguna berhasil diperbarui.');
+      pageUsers();
+    }
     async function approveUserAction(id, action) {
       await call('approveUser', [state.token, id, action]);
       toast(action === 'APPROVE' ? 'Akun warga disetujui!' : 'Pendaftaran ditolak');
