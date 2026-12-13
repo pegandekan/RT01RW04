@@ -221,6 +221,7 @@ function handleApiRequest(action, args) {
     listPlans: listPlans,
     savePlan: savePlan,
     listUsers: listUsers,
+    updateResidentData: updateResidentData,
     createUserByAdmin: createUserByAdmin,
     approveUser: approveUser,
     changeUserStatus: changeUserStatus,
@@ -1006,6 +1007,30 @@ function listUsers(token, filter) {
     return c;
   });
   return (filter && filter.status) ? rows.filter(function(u) { return u.status === filter.status; }) : rows;
+}
+
+function updateResidentData(token, id, data) {
+  requireAnyRole(token, ['SUPER_ADMIN','ADMIN']);
+  const target = readAll('Users').find(function(u) { return String(u.id) === String(id); });
+  if (!target) throw new Error('Data warga tidak ditemukan.');
+  const input = data || {};
+  const allowedFields = ['nik','name','birthPlaceDate','gender','religion','job','phone','email','address','kkNumber','houseBlock'];
+  const updates = {};
+  allowedFields.forEach(function(key) {
+    if (Object.prototype.hasOwnProperty.call(input, key)) {
+      updates[key] = String(input[key] == null ? '' : input[key]).trim();
+    }
+  });
+  if (updates.name !== undefined && !updates.name) throw new Error('Nama warga wajib diisi.');
+  if (updates.nik !== undefined) {
+    if (!/^\\d{16}$/.test(updates.nik)) throw new Error('NIK harus terdiri dari 16 digit angka.');
+    const duplicate = readAll('Users').some(function(u) {
+      return String(u.id) !== String(id) && String(u.nik) === updates.nik;
+    });
+    if (duplicate) throw new Error('NIK sudah digunakan oleh akun lain.');
+  }
+  if (!Object.keys(updates).length) throw new Error('Tidak ada data yang diperbarui.');
+  return updateById('Users', id, updates);
 }
 
 function createUserByAdmin(token, data) {
