@@ -344,12 +344,45 @@ function requireAuth(token) {
   return u;
 }
 
-function requireAdmin(token) {
+const PRIVILEGED_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MODERATOR', 'KETUA_RT', 'BENDAHARA_RT', 'SEKRETARIS_RT', 'KEPALA_DUSUN'];
+const VALID_USER_ROLES = PRIVILEGED_ROLES.concat(['WARGA']);
+
+function requireRole(token, roles) {
   const u = requireAuth(token);
-  if (['ADMIN', 'PENGURUS'].indexOf(u.role) === -1) {
-    throw new Error('Akses ditolak. Hanya untuk Pengurus / Ketua RT.');
-  }
+  const role = String(u.role || 'WARGA').toUpperCase();
+  if (roles.indexOf(role) === -1) throw new Error('Akses ditolak. Peran akun Anda tidak memiliki izin untuk tindakan ini.');
   return u;
+}
+
+function requireAdmin(token) {
+  return requireRole(token, PRIVILEGED_ROLES);
+}
+
+function requireSuperAdmin(token) {
+  return requireRole(token, ['SUPER_ADMIN']);
+}
+
+/**
+ * Jalankan satu kali dari editor Apps Script:
+ * setSuperAdminUtama('NIK_AKUN')
+ * NIK tidak disimpan di source code; hanya role akun yang diperbarui di Sheet Users.
+ */
+function setSuperAdminUtama(nik) {
+  const targetNik = String(nik || '').trim();
+  if (!/^\\d{16}$/.test(targetNik)) throw new Error('Masukkan NIK 16 digit yang benar.');
+  const sh = getSheet('Users');
+  const users = readAll('Users');
+  const matches = users.filter(function(u) { return String(u.nik).trim() === targetNik; });
+  if (matches.length !== 1) throw new Error('Akun tidak ditemukan atau NIK tidak unik.');
+  const target = matches[0];
+  if (String(target.status).toUpperCase() !== 'APPROVED') throw new Error('Akun harus berstatus APPROVED sebelum diangkat menjadi Super Admin.');
+  users.forEach(function(u) {
+    if (String(u.role).toUpperCase() === 'SUPER_ADMIN' && String(u.id) !== String(target.id)) {
+      updateById('Users', u.id, { role: 'ADMIN' });
+    }
+  });
+  updateById('Users', target.id, { role: 'SUPER_ADMIN' });
+  return 'Super Admin utama berhasil ditetapkan untuk akun ' + String(target.name || target.nik) + '.';
 }
 
 // ============================================================================
@@ -950,9 +983,13 @@ function changeUserStatus(token, id, status) {
 }
 
 function changeUserRole(token, id, role) {
-  const admin = requireAdmin(token);
-  if (admin.role !== 'ADMIN') throw new Error('Hanya Ketua RT (ADMIN) yang dapat mengubah role.');
-  return updateById('Users', id, { role: role });
+  requireSuperAdmin(token);
+  const nextRole = String(role || '').toUpperCase();
+  if (VALID_USER_ROLES.indexOf(nextRole) === -1) throw new Error('Peran pengguna tidak valid.');
+  const target = readAll('Users').find(function(u) { return String(u.id) === String(id); });
+  if (!target) throw new Error('Pengguna tidak ditemukan.');
+  if (String(target.role).toUpperCase() === 'SUPER_ADMIN') throw new Error('Perubahan peran Super Admin utama harus dilakukan melalui prosedur khusus.');
+  return updateById('Users', id, { role: nextRole });
 }
 
 function listDues(token) {
