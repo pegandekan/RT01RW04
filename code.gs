@@ -661,7 +661,7 @@ function getDashboard(token) {
     pendingLetters: canReviewLetters ? letters.filter(function(x) { return x.status === 'PENDING'; }) : [],
     pendingBorrowings: canReviewBorrowings ? borrowings.filter(function(x) { return x.status === 'PENDING'; }) : [],
     sos: canHandleSOS ? sos.filter(function(x) { return x.status === 'OPEN'; }) : sos.filter(function(x) { return x.status === 'OPEN' && x.userId === u.id; }),
-    notifications: notifications.filter(function(n) { return n.userId === 'ALL' || n.userId === u.id || admin; })
+    notifications: notifications.filter(function(n) { return n.userId === 'ALL' || String(n.userId) === String(u.id); })
   };
 }
 
@@ -1028,7 +1028,7 @@ function approveUser(token, id, action) {
   if (['APPROVE','REJECT'].indexOf(String(action || '').toUpperCase()) === -1) throw new Error('Aksi persetujuan tidak valid.');
   const target = readAll('Users').find(function(u) { return String(u.id) === String(id); });
   if (target && String(target.role).toUpperCase() === 'SUPER_ADMIN') throw new Error('Status Super Admin utama tidak dapat diubah melalui persetujuan warga.');
-  return updateById('Users', id, { status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED' });
+  return updateById('Users', id, { status: String(action).toUpperCase() === 'APPROVE' ? 'APPROVED' : 'REJECTED' });
 }
 
 function changeUserStatus(token, id, status) {
@@ -1083,13 +1083,21 @@ function saveFinance(token, data) {
 function exportModule(token, modName) {
   const actor = requireAuth(token);
   const role = String(actor.role || '').toUpperCase() === 'PENGURUS' ? 'ADMIN' : String(actor.role || '').toUpperCase();
-  if (['SUPER_ADMIN','ADMIN','KETUA_RT','BENDAHARA_RT','SEKRETARIS_RT','KEPALA_DUSUN'].indexOf(role) === -1) throw new Error('Akses ekspor laporan ditolak.');
+  const allowedExports = {
+    SUPER_ADMIN: ['users','letters','finance','dues','assets','borrowings','activities','ronda','announcements'],
+    ADMIN: ['users','letters','finance','dues','assets','borrowings','activities','ronda','announcements'],
+    KETUA_RT: ['users','letters','finance','dues','assets','borrowings','activities','ronda','announcements'],
+    BENDAHARA_RT: ['finance','dues'],
+    SEKRETARIS_RT: ['letters','activities','ronda','announcements'],
+    KEPALA_DUSUN: ['activities','ronda','announcements']
+  };
+  if (!(allowedExports[role] || []).includes(String(modName || '').toLowerCase())) throw new Error('Anda tidak memiliki izin mengekspor modul ini.');
   const map = {
     users: 'Users', letters: 'Letters', finance: 'Finance', dues: 'Dues',
     assets: 'Assets', borrowings: 'Borrowings', activities: 'Activities',
     ronda: 'Ronda', announcements: 'Announcements'
   };
-  const sheetName = map[modName];
+  const sheetName = map[String(modName || '').toLowerCase()];
   if (!sheetName) throw new Error('Modul ekspor tidak valid.');
   const rows = readAll(sheetName);
   if (!rows.length) throw new Error('Data kosong.');
