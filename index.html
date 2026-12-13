@@ -3740,8 +3740,25 @@
         container.style.position = 'fixed'; container.style.left = '-10000px'; container.style.top = '0'; container.style.width = '210mm';
         container.innerHTML = paper; document.body.appendChild(container);
         await new Promise(resolve => setTimeout(resolve, 200));
-        const dataUrl = await html2pdf().set({margin:8,filename:'Laporan_RT01_'+r.type+'_'+r.period+'.pdf',image:{type:'jpeg',quality:0.97},html2canvas:{scale:2,useCORS:true,logging:false},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(container).outputPdf('datauristring');
-        if (!/^data:application\/pdf;base64,/.test(dataUrl || '')) throw new Error('Hasil generator bukan PDF.');
+        const pdfBlob = await html2pdf().set({
+          margin: 8,
+          filename: 'Laporan_RT01_' + r.type + '_' + r.period + '.pdf',
+          image: { type: 'jpeg', quality: 0.97 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }).from(container).outputPdf('blob');
+        if (!pdfBlob || pdfBlob.size < 100 || (pdfBlob.type && pdfBlob.type !== 'application/pdf')) {
+          throw new Error('Generator tidak menghasilkan Blob PDF yang valid. Arsip belum dikirim.');
+        }
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Gagal membaca hasil PDF dari generator.'));
+          reader.readAsDataURL(pdfBlob);
+        });
+        if (!/^data:application[.]pdf(?:;[^,]*)?;base64,/i.test(dataUrl || '')) {
+          throw new Error('Hasil generator bukan berkas PDF. Arsip tidak dikirim.');
+        }
         await call('attachReportPdf', [state.token, id, dataUrl], true);
         toast('PDF tersimpan di Google Drive dan laporan telah diterbitkan di portal warga.');
         pageReports();
