@@ -1226,7 +1226,7 @@ function createReport(token, type, period) {
   const reportType = String(type || '').toUpperCase();
   if (['ASSETS','FINANCE','DUES','ACTIVITIES'].indexOf(reportType) === -1) throw new Error('Jenis laporan tidak valid.');
   const selectedPeriod = String(period || '').trim();
-  if (!/^\\d{4}(-\\d{2})?$/.test(selectedPeriod)) throw new Error('Periode harus berformat YYYY atau YYYY-MM.');
+  if (!/^\d{4}(-\d{2})?$/.test(selectedPeriod)) throw new Error('Periode harus berformat YYYY atau YYYY-MM.');
   const settings = getSettingsMap();
   let rows = [];
   let title = '';
