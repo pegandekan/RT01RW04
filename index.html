@@ -2703,21 +2703,47 @@
     function openReviewLetterModal(id) {
       const l = (window._letters || []).find(x => x.id === id) || {};
       const role = currentRole();
-      const step = role === 'SEKRETARIS_RT' ? 'Verifikasi administrasi oleh Sekretaris RT' : role === 'BENDAHARA_RT' ? 'Verifikasi keuangan oleh Bendahara RT' : 'Persetujuan akhir oleh Ketua RT';
+      const step = role === 'SEKRETARIS_RT' ? 'Pemeriksaan administrasi oleh Sekretaris RT' : role === 'BENDAHARA_RT' ? 'Pemeriksaan keuangan oleh Bendahara RT' : 'Pemeriksaan dan persetujuan akhir oleh Ketua RT';
       const no = l.letterNumber || '-';
-      openModal('<i class="fa-solid fa-file-signature text-brand-600"></i> Persetujuan & Tanda Tangan Surat', `
+      const settings = (state.dash && state.dash.settings) || (state.publicData && state.publicData.settings) || {};
+      const paperHtml = buildLetterPaperHtml(l, settings);
+      openModal('<i class="fa-solid fa-file-signature text-brand-600"></i> Periksa, Setujui & Tanda Tangani Surat', `
         <div class="space-y-3">
           <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sm font-semibold text-sky-900">${esc(step)}</div>
-          <div class="text-xs text-slate-600">Pemohon: <strong>${esc(l.userName || '-')}</strong><br>Jenis: <strong>${esc(l.type || '-')}</strong><br>Nomor: <strong>${esc(no)}</strong></div>
+          <div class="flex flex-wrap justify-between gap-2 text-xs text-slate-600">
+            <span>Pemohon: <strong>${esc(l.userName || '-')}</strong></span>
+            <span>Nomor: <strong class="font-mono">${esc(no)}</strong></span>
+          </div>
+          <div class="rounded-xl border border-slate-300 bg-slate-100 p-2 sm:p-4">
+            <div class="flex items-center justify-between gap-2 mb-2 text-xs text-slate-600">
+              <strong><i class="fa-regular fa-eye mr-1"></i> Pratinjau isi surat</strong>
+              <span>Periksa seluruh isi sebelum menyetujui</span>
+            </div>
+            <div id="reviewLetterPaper" class="bg-white mx-auto shadow-sm border border-slate-200 p-4 sm:p-8 text-slate-900 text-xs leading-relaxed" style="max-width:210mm;max-height:52vh;overflow:auto;font-family:'Times New Roman',serif">
+              ${paperHtml}
+            </div>
+          </div>
           <form onsubmit="submitReviewLetter(event,'${id}')" class="space-y-3">
-            <div><label class="block text-xs font-bold mb-1">Catatan persetujuan</label><input id="rlNote" value="" placeholder="Catatan (opsional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="submit" data-decision="SIGN" class="py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">Tanda Tangani</button>
-              <button type="button" onclick="rejectLetter('${id}')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-sm">Tolak Surat</button>
+            <div>
+              <label class="block text-xs font-bold mb-1">Catatan pemeriksaan (opsional)</label>
+              <input id="rlNote" value="" placeholder="Catatan persetujuan atau koreksi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+            </div>
+            <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+              Dengan memilih Setujui & Tanda Tangani, nama akun dan waktu persetujuan Anda akan dicatat secara elektronik pada surat.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="submit" data-decision="SIGN" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">
+                <i class="fa-solid fa-file-signature mr-1"></i> Setujui & Tanda Tangani
+              </button>
+              <button type="button" onclick="rejectLetter('${id}')" class="py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-bold text-sm">Tolak / Minta Perbaikan</button>
             </div>
           </form>
         </div>
-      `, 'max-w-md');
+      `, 'max-w-5xl');
+      setTimeout(() => {
+        const preview = $('reviewLetterPaper');
+        if (preview) renderCodesInPaper(preview);
+      }, 100);
     }
 
     async function submitReviewLetter(e, id) {
