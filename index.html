@@ -3322,7 +3322,7 @@
               </td>
               <td class="p-3">${badge(u.status)}</td>
               <td class="p-3 space-x-1 whitespace-nowrap">
-                ${['SUPER_ADMIN','ADMIN'].includes(currentRole()) ? `<button onclick="openEditResidentModal('${u.id}')" class="px-2.5 py-1 rounded bg-sky-100 text-sky-800 font-bold"><i class="fa-solid fa-pen mr-1"></i>Edit</button>` : ''}
+                ${(['SUPER_ADMIN','ADMIN'].includes(currentRole()) || (currentRole() === 'KETUA_RT' && String(u.role).toUpperCase() === 'WARGA')) ? `<button onclick="openEditResidentModal('${u.id}')" class="px-2.5 py-1 rounded bg-sky-100 text-sky-800 font-bold"><i class="fa-solid fa-pen mr-1"></i>Edit</button>` : ''}
                 ${u.status === 'PENDING' ? `<button onclick="approveUserAction('${u.id}','APPROVE')" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold">ACC</button><button onclick="approveUserAction('${u.id}','REJECT')" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold">Tolak</button>` : ''}
                 ${u.status === 'APPROVED' && u.role !== 'SUPER_ADMIN' ? `<button onclick="toggleUserStatusAction('${u.id}','SUSPENDED')" class="px-2.5 py-1 rounded bg-amber-100 text-amber-800 font-bold">Nonaktifkan</button>` : ''}
                 ${u.status === 'SUSPENDED' && u.role !== 'SUPER_ADMIN' ? `<button onclick="toggleUserStatusAction('${u.id}','APPROVED')" class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 font-bold">Aktifkan</button>` : ''}
@@ -3333,7 +3333,7 @@
     }
 
     function openEditResidentModal(id) {
-      if (!['SUPER_ADMIN','ADMIN'].includes(currentRole())) return toast('Hanya Admin dan Super Admin yang dapat mengedit data warga.', true);
+      if (!['SUPER_ADMIN','ADMIN','KETUA_RT'].includes(currentRole())) return toast('Anda tidak memiliki izin mengedit data warga.', true);
       const u = (window._residentRows || []).find(x => String(x.id) === String(id));
       if (!u) return toast('Data warga tidak ditemukan. Muat ulang halaman.', true);
       openModal('Edit Data Warga', `
